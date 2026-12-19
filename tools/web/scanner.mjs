@@ -1,12 +1,84 @@
 // Сканер каталога openspec/ для веб-панели OpenSpec RU (design D1).
 // Работает строго в режиме только чтения: никогда не изменяет файлы в openspec/.
 
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, posix, resolve } from 'node:path';
 import { DEFAULT_BUNDLE_DIR, readBundleMeta } from '../apply/index.mjs';
 import { parseYaml } from '../lib/yaml.mjs';
 
 const ARCHIVE_FOLDER_RE = /^(\d{4}-\d{2}-\d{2})-(.+)$/;
+
+const DEFAULT_ARTIFACTS = [
+  { id: 'proposal', generates: 'proposal.md', description: 'Предложение', requires: [] },
+  { id: 'specs', generates: 'specs/**/*.md', description: 'Спецификации', requires: ['proposal'] },
+  { id: 'design', generates: 'design.md', description: 'Дизайн', requires: ['proposal'] },
+  { id: 'tasks', generates: 'tasks.md', description: 'Задачи', requires: ['specs', 'design'] },
+];
+
+function normalizeSchema(schema, fallback = false) {
+  const artifacts = Array.isArray(schema?.artifacts) ? schema.artifacts : null;
+  if (!artifacts?.length) throw new Error('В схеме отсутствует список artifacts.');
+  const ids = new Set();
+  const normalized = artifacts.map((artifact) => {
+    if (!artifact || typeof artifact.id !== 'string' || !artifact.id.trim()) {
+      throw new Error('Артефакт схемы должен содержать непустой id.');
+    }
+    if (ids.has(artifact.id)) throw new Error(`Повторяющийся артефакт: ${artifact.id}.`);
+    ids.add(artifact.id);
+    return {
+      id: artifact.id,
+      generates: String(artifact.generates ?? ''),
+      description: String(artifact.description ?? artifact.id),
+      requires: Array.isArray(artifact.requires) ? artifact.requires.map(String) : [],
+    };
+  });
+  for (const artifact of normalized) {
+    for (const dep of artifact.requires) {
+      if (!ids.has(dep)) throw new Error(`Артефакт ${artifact.id} зависит от неизвестного ${dep}.`);
+    }
+  }
+  return {
+    id: String(schema.name ?? ''),
+    description: String(schema.description ?? schema.name ?? ''),
+    artifacts: normalized,
+    fallback,
+  };
+}
+
+export function loadWorkflowSchemas(openspecDir) {
+  const schemas = new Map();
+  const schemasDir = resolve(openspecDir, 'schemas');
+  if (isDir(schemasDir)) {
+    for (const entry of readdirSync(schemasDir).sort()) {
+      if (entry.startsWith('.')) continue;
+      const schemaPath = resolve(schemasDir, entry, 'schema.yaml');
+      if (!isFile(schemaPath)) continue;
+      try {
+        const schema = normalizeSchema(parseYaml(readFileSync(schemaPath, 'utf8')));
+        schema.id = entry;
+        schemas.set(entry, { ...schema, valid: true, error: null });
+      } catch (err) {
+        schemas.set(entry, {
+          id: entry,
+          description: entry,
+          artifacts: [],
+          valid: false,
+          error: err.message,
+          fallback: false,
+        });
+      }
+    }
+  }
+  if (!schemas.has('spec-driven')) {
+    schemas.set('spec-driven', {
+      ...normalizeSchema({ name: 'spec-driven', description: 'Предложение → спецификации → дизайн → задачи', artifacts: DEFAULT_ARTIFACTS }, true),
+      valid: true,
+      error: null,
+    });
+  }
+  return schemas;
+}
 
 function isDir(absPath) {
   try {
@@ -85,6 +157,73 @@ export function summarizeTasksMarkdown(tasksSrc) {
   return { done, total, pct };
 }
 
+export function parseTasksMarkdown(tasksSrc) {
+  const groups = [];
+  let group = null;
+  if (!tasksSrc) return groups;
+  tasksSrc.split('\n').forEach((line, lineIndex) => {
+    let match = line.match(/^##\s+(.*)/);
+    if (match) {
+      group = { title: match[1].trim(), items: [] };
+      groups.push(group);
+      return;
+    }
+    match = line.match(/^\s*[-*]\s+\[( |x|X)\]\s+(.*)/);
+    if (!match) return;
+    if (!group) {
+      group = { title: 'Задачи', items: [] };
+      groups.push(group);
+    }
+    const numbered = match[2].match(/^(\d+(?:\.\d+)*)\s+(.*)/);
+    group.items.push({
+      ref: lineIndex,
+      done: match[1] !== ' ',
+      num: numbered ? numbered[1] : '',
+      text: numbered ? numbered[2] : match[2],
+    });
+  });
+  return groups;
+}
+
+function buildNextAction({ id, archived, status, artifacts }) {
+  if (archived) return null;
+  if (status === 'done') {
+    return {
+      key: 'archive',
+      label: 'Проверить и заархивировать',
+      command: `openspec validate ${id} --type change && openspec archive ${id}`,
+    };
+  }
+  if (status === 'todo' || status === 'progress') {
+    return {
+      key: 'apply',
+      label: status === 'todo' ? 'Начать реализацию' : 'Продолжить реализацию',
+      command: `/openspec-apply-change ${id}`,
+    };
+  }
+  const next = artifacts.find((artifact) => artifact.state === 'ready');
+  return {
+    key: 'plan',
+    label: next ? `Создать артефакт: ${next.label}` : 'Продолжить планирование',
+    command: `/openspec-update-change ${id}`,
+  };
+}
+
+function latestModification(changeDirAbs, artifacts, specFiles) {
+  let latest = 0;
+  const paths = [resolve(changeDirAbs, '.openspec.yaml')];
+  for (const artifact of artifacts) {
+    if (artifact.generates && !/[*?]/.test(artifact.generates)) paths.push(resolve(changeDirAbs, artifact.generates));
+  }
+  for (const spec of specFiles) paths.push(resolve(changeDirAbs, 'specs', spec.cap, 'spec.md'));
+  for (const path of paths) {
+    try {
+      latest = Math.max(latest, statSync(path).mtimeMs);
+    } catch {}
+  }
+  return latest ? new Date(latest).toISOString() : null;
+}
+
 /**
  * Читает метаданные `.openspec.yaml` внутри папки изменения.
  */
@@ -116,15 +255,58 @@ function readChangeMeta(changeDirAbs) {
   }
 }
 
+function artifactExists(changeDirAbs, artifact, files, specFiles) {
+  if (artifact.generates === 'specs/**/*.md') return specFiles.length > 0;
+  if (!artifact.generates || /[*?]/.test(artifact.generates)) return false;
+  if (Object.hasOwn(files, artifact.id)) return files[artifact.id] !== null;
+  return isFile(resolve(changeDirAbs, artifact.generates));
+}
+
+function buildArtifacts(changeDirAbs, schema, files, specFiles) {
+  if (!schema?.valid) {
+    return Object.entries(files)
+      .filter(([, src]) => src !== null)
+      .map(([id]) => ({
+        id,
+        key: id,
+        label: id,
+        file: `${id}.md`,
+        deps: [],
+        has: true,
+        state: 'complete',
+      }));
+  }
+  const presence = new Map();
+  for (const artifact of schema.artifacts) {
+    presence.set(artifact.id, artifactExists(changeDirAbs, artifact, files, specFiles));
+  }
+  return schema.artifacts.map((artifact) => {
+    const has = presence.get(artifact.id);
+    const waits = artifact.requires.filter((dep) => !presence.get(dep));
+    return {
+      id: artifact.id,
+      key: artifact.id,
+      label: artifact.description,
+      file: artifact.generates,
+      deps: [...artifact.requires],
+      has,
+      waits,
+      state: has ? 'complete' : waits.length ? 'blocked' : 'ready',
+    };
+  });
+}
+
 /**
  * Читает одну папку изменения (активную или архивную).
  * Возвращает `null`, если папка не содержит ни `.openspec.yaml`, ни артефактов OpenSpec.
  */
-function readChangeDirectory(changeDirAbs, folderName, { isArchive = false, usedIds = new Set() } = {}) {
+function readChangeDirectory(changeDirAbs, folderName, { isArchive = false, usedIds = new Set(), schemas } = {}) {
   const meta = readChangeMeta(changeDirAbs);
   const proposal = readUtf8OrNull(resolve(changeDirAbs, 'proposal.md'));
   const design = readUtf8OrNull(resolve(changeDirAbs, 'design.md'));
-  const tasks = readUtf8OrNull(resolve(changeDirAbs, 'tasks.md'));
+  const tasksAbs = resolve(changeDirAbs, 'tasks.md');
+  const tasksRaw = isFile(tasksAbs) ? readFileSync(tasksAbs) : null;
+  const tasks = tasksRaw ? tasksRaw.toString('utf8').replace(/\r\n/g, '\n') : null;
   const specsDirAbs = resolve(changeDirAbs, 'specs');
   const hasSpecsDir = isDir(specsDirAbs);
 
@@ -165,17 +347,36 @@ function readChangeDirectory(changeDirAbs, folderName, { isArchive = false, used
     ? 'archive'
     : !tasks
       ? 'draft'
-      : done === 0
+      : total === 0 || done === 0
         ? 'todo'
         : done < total
           ? 'progress'
           : 'done';
+  const schema = schemas?.get(meta.schema);
+  const files = { proposal, design, tasks };
+  if (schema?.valid) {
+    for (const artifact of schema.artifacts) {
+      if (!Object.hasOwn(files, artifact.id) && artifact.generates && !/[*?]/.test(artifact.generates)) {
+        files[artifact.id] = readUtf8OrNull(resolve(changeDirAbs, artifact.generates));
+      }
+    }
+  }
+  const artifacts = buildArtifacts(changeDirAbs, schema, files, specFiles);
+  const nextAction = buildNextAction({ id, archived, status, artifacts });
 
   return {
     id,
     folder: folderName,
     dirPath,
+    copyPath: dirPath,
     schema: meta.schema,
+    schemaError: schema && !schema.valid ? schema.error : schema ? null : `Схема ${meta.schema} не найдена.`,
+    artifacts,
+    nextAction,
+    readyToArchive: !archived && status === 'done' && total > 0,
+    updatedAt: latestModification(changeDirAbs, schema?.artifacts ?? [], specFiles),
+    taskGroups: parseTasksMarkdown(tasks),
+    tasksRevision: tasksRaw ? createHash('sha256').update(tasksRaw).digest('hex') : null,
     created: meta.created,
     archived,
     status,
@@ -183,12 +384,27 @@ function readChangeDirectory(changeDirAbs, folderName, { isArchive = false, used
     total,
     pct,
     files: {
-      proposal,
-      design,
-      tasks,
+      ...files,
     },
     specs: specFiles.map((s) => s.cap),
     specFiles,
+  };
+}
+
+export function summarizeProjectState(state) {
+  return {
+    ...state,
+    changes: state.changes.map((change) => ({
+      ...change,
+      files: {},
+      specFiles: change.specFiles.map(({ cap, path }) => ({ cap, path })),
+    })),
+    specs: state.specs.map((spec) => ({
+      cap: spec.cap,
+      path: spec.path,
+      reqCount: (spec.src.match(/^###\s+Requirement:/gim) || []).length,
+      scnCount: (spec.src.match(/^####\s+Scenario:/gim) || []).length,
+    })),
   };
 }
 
@@ -198,6 +414,7 @@ function readChangeDirectory(changeDirAbs, folderName, { isArchive = false, used
  * @param {string} projectDir Путь к корню проекта
  * @param {object} [options]
  * @param {string} [options.bundleDir] Путь к каталогу dist-ru
+ * @param {boolean} [options.summary] Не включать исходное содержимое документов
  */
 export function scanOpenspecProject(projectDir, options = {}) {
   const targetDir = resolve(projectDir ?? process.cwd());
@@ -222,6 +439,7 @@ export function scanOpenspecProject(projectDir, options = {}) {
 
   const repoName = basename(targetDir) || 'openspec';
   const specs = scanSpecFiles(resolve(openspecDir, 'specs'), 'openspec/specs');
+  const schemas = loadWorkflowSchemas(openspecDir);
 
   const changesDir = resolve(openspecDir, 'changes');
   const changes = [];
@@ -233,7 +451,7 @@ export function scanOpenspecProject(projectDir, options = {}) {
       if (entry === 'archive' || entry.startsWith('.')) continue;
       const entryAbs = resolve(changesDir, entry);
       if (!isDir(entryAbs)) continue;
-      const item = readChangeDirectory(entryAbs, entry, { isArchive: false, usedIds });
+      const item = readChangeDirectory(entryAbs, entry, { isArchive: false, usedIds, schemas });
       if (item) changes.push(item);
     }
 
@@ -244,16 +462,30 @@ export function scanOpenspecProject(projectDir, options = {}) {
         if (entry.startsWith('.')) continue;
         const entryAbs = resolve(archiveDir, entry);
         if (!isDir(entryAbs)) continue;
-        const item = readChangeDirectory(entryAbs, entry, { isArchive: true, usedIds });
+        const item = readChangeDirectory(entryAbs, entry, { isArchive: true, usedIds, schemas });
         if (item) changes.push(item);
       }
     }
   }
 
-  return {
+  const state = {
     repoName,
     bundleVersion,
+    generatedAt: new Date().toISOString(),
+    schemas: [...schemas.values()].map(({ id, description, valid, error, artifacts }) => ({
+      id,
+      description,
+      valid,
+      error,
+      artifacts: artifacts.map(({ id: artifactId, generates, description: label, requires }) => ({
+        id: artifactId,
+        generates,
+        label,
+        requires,
+      })),
+    })),
     changes,
     specs,
   };
+  return options.summary ? summarizeProjectState(state) : state;
 }
