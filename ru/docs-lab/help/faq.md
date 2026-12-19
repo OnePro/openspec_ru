@@ -18,7 +18,8 @@ once the prose lands. -->
 Если для него есть строка в [матрице поддержки](../reference/supported-tools.md), да.
 Выберите его id при инициализации. Если его нет в списке, но он читает общую папку `.agents/skills/`,
 выберите **Other / Universal** (`--tools agents`) — этот вариант описан в разделе Other / Universal
-матрицы поддержки. Если ни один вариант не подходит, оставьте запрос в
-[репозитории OpenSpec](https://github.com/Fission-AI/OpenSpec/issues).
+матрицы поддержки. Если он читает только собственную папку, свяжите её
+с `.agents/skills/` одной ссылкой
+([Подключение другого инструмента](../reference/supported-tools.md#link-another-tool)).
 
 ## Куда исчезли старые команды /openspec:*?

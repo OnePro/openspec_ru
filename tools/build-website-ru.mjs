@@ -12,7 +12,7 @@
 //   RU_UPSTREAM_SEED   локальный репозиторий-донор для быстрого первого клона
 //   RU_WEBSITE_WORK    рабочий каталог (default .cache/website-ru)
 
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -74,6 +74,17 @@ export function buildTree({ upstreamRoot, workDir, manifest, root = ROOT, log = 
     mkdirSync(assetsDest, { recursive: true });
     cpSync(assetsSrc, assetsDest, { recursive: true });
     log('assets: assets -> site/public/assets/');
+  }
+
+  // Нетекстовые ассеты апстримового docs-lab/ (diagrams/*.svg, *.png): .md не копируем,
+  // чтобы отсутствующий RU-перевод страницы по-прежнему ронял sync:docs.
+  const upstreamLab = join(upstreamRoot, 'docs-lab');
+  if (existsSync(upstreamLab)) {
+    cpSync(upstreamLab, labDir, {
+      recursive: true,
+      filter: (src) => statSync(src).isDirectory() || !src.endsWith('.md'),
+    });
+    log('docs-lab: апстрим docs-lab (без .md) -> docs-lab/');
   }
 
   const labSrc = resolve(root, 'ru/docs-lab');

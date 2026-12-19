@@ -1,13 +1,13 @@
 {
   "name": "openspec-ru",
-  "version": "1.16.0",
+  "version": "2.4.1",
   "description": "Русскоязычный перевод OpenSpec (Fission-AI/OpenSpec) с трекингом дрейфа апстрима",
   "type": "module",
   "bin": {
     "openspec-ru": "./tools/apply/cli.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.20.0"
   },
   "scripts": {
     "apply:ru": "node tools/apply/cli.mjs apply",

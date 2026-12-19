@@ -68,6 +68,16 @@ test('buildTree: порядок строки → патчи, docs-lab рядом
   assert.equal(readFileSync(join(siteDir, 'public/assets/openspec-ru-ui-kanban.png'), 'utf8'), 'PNGDATA');
 });
 
+test('buildTree: ассеты апстримового docs-lab копируются, .md — нет', (t) => {
+  const f = fixture(t);
+  put(f.up, 'docs-lab/diagrams/a.svg', '<svg/>');
+  put(f.up, 'docs-lab/start/untranslated.md', 'EN md');
+  const { labDir } = buildTree({ upstreamRoot: f.up, workDir: f.work, manifest: f.manifest, root: f.root });
+  assert.equal(readFileSync(join(labDir, 'diagrams/a.svg'), 'utf8'), '<svg/>');
+  assert.equal(existsSync(join(labDir, 'start/untranslated.md')), false);
+  assert.equal(readFileSync(join(labDir, 'start/installation.md'), 'utf8'), 'RU doc');
+});
+
 test('buildTree: повторный прогон сохраняет node_modules и убирает устаревшее', (t) => {
   const f = fixture(t);
   const first = buildTree({ upstreamRoot: f.up, workDir: f.work, manifest: f.manifest, root: f.root });
@@ -123,13 +133,26 @@ export const sections = [
   { label: 'Customize', pages: [{ source: 'customize/overview.md', slug: 'customize' }] },
   { label: 'Multi-repo (beta)', pages: [{ source: 'multi-repo/stores.md', slug: 'stores' }] },
   { label: 'Reference', pages: [{ source: 'reference/cli.md', slug: 'cli' }] },
+  { label: 'Upgrading', pages: [{ source: 'upgrading/v2.md', slug: 'upgrading' }] },
+  { label: 'Community', pages: [{ source: 'community/index.md', slug: 'community' }] },
 ];
 export const pages = sections.flatMap((s) => s.pages);
 `);
   const patchSrc = readFileSync(join(ROOT, 'website-ru-patches/docs.sync.config.mjs'), 'utf8');
   writeFileSync(join(dir, 'docs.sync.config.mjs'), patchSrc);
   const mod = await import(pathToFileURL(join(dir, 'docs.sync.config.mjs')).href);
-  assert.deepEqual(mod.sections.map((s) => s.label), ['OpenSpec RU', 'Начало', 'Настройка', 'Мультирепо (beta)', 'Справочник']);
-  assert.deepEqual(mod.pages.map((p) => p.slug), ['installation', 'customize', 'stores', 'cli', 'ru/index', 'ru/install', 'ru/templates/proposal', 'ru/templates/design', 'ru/templates/tasks', 'ru/templates/spec']);
+  assert.deepEqual(mod.sections.map((s) => s.label), ['OpenSpec RU', 'Начало', 'Настройка', 'Мультирепо (beta)', 'Справочник', 'Обновление', 'Сообщество']);
+  assert.deepEqual(mod.pages.map((p) => p.slug), ['installation', 'customize', 'stores', 'cli', 'upgrading', 'community', 'ru/index', 'ru/install', 'ru/templates/proposal', 'ru/templates/design', 'ru/templates/tasks', 'ru/templates/spec']);
   assert.equal(mod.docsDir, '../docs-lab');
+
+  // неизвестный апстримовый label должен ронять конфиг
+  const bad = mkdtempSync(join(tmpdir(), 'openspec-ru-syncconf-bad-'));
+  t.after(() => rmSync(bad, { recursive: true, force: true }));
+  put(bad, 'docs.sync.upstream.mjs', `
+export const docsDir = '../docs-lab';
+export const sections = [{ label: 'Brand New', pages: [{ source: 'x.md', slug: 'x' }] }];
+export const pages = sections.flatMap((s) => s.pages);
+`);
+  writeFileSync(join(bad, 'docs.sync.config.mjs'), patchSrc);
+  await assert.rejects(import(pathToFileURL(join(bad, 'docs.sync.config.mjs')).href), /Brand New/);
 });

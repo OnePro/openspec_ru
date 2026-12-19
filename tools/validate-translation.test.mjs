@@ -84,6 +84,15 @@ test('markdown: потерянный идентификатор /opsx:* лови
   assert.ok(errors.some((e) => e.includes('/opsx:')), errors.join('; '));
 });
 
+test('markdown: идентификаторы скиллов v2 проверяются и не конфликтуют с URL', () => {
+  const en = '# Title\n\nUse `/openspec`, `/openspec-propose`, `$openspec-propose`, `/skill:openspec-propose`.\nSee https://github.com/Fission-AI/OpenSpec and `openspec/changes`.\n';
+  const ruOk = '# Заголовок\n\nИспользуйте `/openspec`, `/openspec-propose`, `$openspec-propose`, `/skill:openspec-propose`.\nСм. https://github.com/Fission-AI/OpenSpec и `openspec/changes`.\n';
+  assert.deepEqual(validateMarkdownPair(en, ruOk), []);
+  const ruBad = ruOk.replace('/openspec-propose', '/openspec-predlozhit');
+  const errors = validateMarkdownPair(en, ruBad);
+  assert.ok(errors.some((e) => e.includes('идентификаторы скиллов')), errors.join('; '));
+});
+
 test('markdown: изменённый идентификатор name: ловится', () => {
   const ru = validRu().replace('name: openspec-propose', 'name: openspec-predlozhit');
   const errors = validateMarkdownPair(EN_MD, ru);

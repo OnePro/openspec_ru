@@ -5,30 +5,15 @@
  * файла шаблонов на модули, ориентированные на процессы.
  */
 import type { SkillTemplate, CommandTemplate } from '../types.js';
-import { optionalWorkflow } from '../optional-workflow.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
+import { CREATE_PROJECT_CHECK, CREATE_BEFORE_CHECKPOINT, CREATE_COMPLETED_CHECKPOINT } from './create-checkpoint.js';
 
-/**
- * Передача на этап реализации, вычисляемая во время генерации, чтобы профиль
- * без `apply` не получал указание его запускать (см. optional-workflow.ts).
- *
- * Два интерфейса намеренно формулируют это по-разному (#258): у инструмента
- * только со слэш-командами нет диалогового агента, которого можно спросить,
- * поэтому его промпт называет команду или CLI и никогда не предлагает
- * «попросите меня реализовать».
- */
-const SKILL_APPLY_HANDOFF = optionalWorkflow(
-  'apply',
-  'Запустите `/opsx:apply` или попросите меня реализовать, чтобы начать работу над задачами.',
-  'Попросите меня реализовать, чтобы начать работу над задачами.'
-);
+const SKILL_APPLY_HANDOFF =
+  'План готов к проверке. Когда будете готовы, попросите меня его реализовать.';
 
-const COMMAND_APPLY_HANDOFF = optionalWorkflow(
-  'apply',
-  'Запустите `/opsx:apply`, чтобы начать реализацию.',
-  'Запустите `openspec instructions apply --change "<name>" --json`, чтобы получить список задач и начать реализацию.'
-);
+const COMMAND_APPLY_HANDOFF =
+  'Проверьте план. Чтобы начать реализацию, запустите `openspec instructions apply --change "<name>" --json`.';
 
 export function getFfChangeSkillTemplate(): SkillTemplate {
   return {
@@ -53,11 +38,18 @@ ${PROJECT_ROOT_GUARD}
 
    **ВАЖНО**: НЕ продолжайте, пока не поймёте, что пользователь хочет построить.
 
-2. **Создайте каталог изменения**
+2. **Создайте изменение, если нужно**
+
+   Если пользователь продолжает существующее изменение, перейдите к шагу 3.
+
+   ${CREATE_PROJECT_CHECK}
+
+   ${CREATE_BEFORE_CHECKPOINT}
+
    \`\`\`bash
    openspec new change "<name>"
    \`\`\`
-   Это создаёт заготовку изменения в каталоге планирования, который определяет CLI.
+   ${CREATE_COMPLETED_CHECKPOINT}
 
 3. **Получите порядок сборки артефактов**
    \`\`\`bash
@@ -173,11 +165,18 @@ ${PROJECT_ROOT_GUARD}
 
    **ВАЖНО**: НЕ продолжайте, пока не поймёте, что пользователь хочет построить.
 
-2. **Создайте каталог изменения**
+2. **Создайте изменение, если нужно**
+
+   Если пользователь продолжает существующее изменение, перейдите к шагу 3.
+
+   ${CREATE_PROJECT_CHECK}
+
+   ${CREATE_BEFORE_CHECKPOINT}
+
    \`\`\`bash
    openspec new change "<name>"
    \`\`\`
-   Это создаёт заготовку изменения в каталоге планирования, который определяет CLI.
+   ${CREATE_COMPLETED_CHECKPOINT}
 
 3. **Получите порядок сборки артефактов**
    \`\`\`bash

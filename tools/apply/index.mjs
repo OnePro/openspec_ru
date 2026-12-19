@@ -1,115 +1,37 @@
-// Программное ядро патчера openspec-ru (design D4, D5, D6).
-// Детектирует установленные OpenSpec-артефакты в проекте пользователя и
-// идемпотентно заменяет skills и slash-команды топ-5 инструментов русскими
-// версиями из собранного бандла dist-ru/.
+// Программное ядро патчера openspec-ru (OpenSpec v2).
+// Находит установленные OpenSpec-скиллы в глобальных (~/.agents/skills, каталоги
+// агентов) и проектных корнях, разворачивает симлинки, идемпотентно заменяет
+// файлы встроенных скиллов (включая references/*.md роутера `openspec`) русскими
+// версиями из бандла dist-ru/, а также обновляет openspec/schemas и контекст
+// openspec/config.yaml проекта.
 
-import { accessSync, chmodSync, constants, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { accessSync, chmodSync, constants, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
-import { delimiter, dirname, join, posix, resolve } from 'node:path';
+import { delimiter, dirname, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import {
-  ALL_TOOL_LAYOUTS,
-  SKILL_FILE,
-  TOOL_IDS,
-  TOOL_LAYOUTS,
-  commandPath,
-  skillPath,
-} from '../lib/tool-layouts.mjs';
-import { UI_COMMAND_ID, UI_SKILL_DIR } from '../web/ui-skill-template.mjs';
+import { SKILL_FILE } from '../lib/tool-layouts.mjs';
+import { parseYaml } from '../lib/yaml.mjs';
+import { UI_SKILL_DIR } from '../web/ui-skill-template.mjs';
 
 const APPLY_DIR = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(APPLY_DIR, '../..');
 export const DEFAULT_BUNDLE_DIR = resolve(REPO_ROOT, 'dist-ru');
 export const GITHUB_REPO_URL = 'https://github.com/OnePro/openspec_ru.git';
 
-export const TOP5_TOOLS = TOOL_LAYOUTS;
 export const OPENSPEC_MARKERS = Object.freeze({
   start: '<!-- OPENSPEC:START -->',
   end: '<!-- OPENSPEC:END -->',
 });
 
-const TOP5_SKILLS_DIRS = new Set(ALL_TOOL_LAYOUTS.map((t) => t.skillsDir));
-const TOP5_COMMANDS_DIRS = new Set(
-  ALL_TOOL_LAYOUTS.map((t) => t.commandsDir).filter(Boolean),
-);
-
-function formatFallbackSkillContent(rawContent, layout, expectedVersion) {
-  let content = normalizeLf(rawContent);
-  if (expectedVersion && !/^  generatedBy:/m.test(content)) {
-    content = content.replace(
-      /^(metadata:\n(?:  [^\n]+\n)*?)(---)/m,
-      `$1  generatedBy: "${expectedVersion}"\n$2`,
-    );
-  }
-  if (layout.skillRefStyle === 'kimi') {
-    content = content.replace(/(?<![A-Za-z0-9_:])\/(openspec-[a-z-]+)/g, '/skill:$1');
-  } else if (layout.skillRefStyle === 'natural') {
-    content = content.replace(/(?<![A-Za-z0-9_:])\/(openspec-[a-z-]+)/g, 'the $1 skill');
-  }
-  return content;
-}
-
-/**
- * Известные каталоги инструментов вне топ-5 (из src/core/config.ts и адаптеров апстрима).
- * Используются для человекочитаемых предупреждений при обнаружении неподдерживаемых артефактов.
- */
-const KNOWN_UNSUPPORTED_DIRS = Object.freeze({
-  '.amazonq': { id: 'amazon-q', name: 'Amazon Q Developer' },
-  '.amp': { id: 'amp', name: 'Amp' },
-  '.agent': { id: 'antigravity', name: 'Antigravity' },
-  '.atomcode': { id: 'atomcode', name: 'AtomCode' },
-  '.augment': { id: 'auggie', name: 'Auggie (Augment CLI)' },
-  '.bob': { id: 'bob', name: 'IBM Bob' },
-  '.cline': { id: 'cline', name: 'Cline' },
-  '.clinerules': { id: 'cline', name: 'Cline' },
-  '.commandcode': { id: 'command-code', name: 'Command Code' },
-  '.codeartsdoer': { id: 'codeartsagent', name: 'CodeArts' },
-  '.codex': { id: 'codex-legacy', name: 'Codex (legacy .codex)' },
-  '.dsh': { id: 'dsh', name: 'DeepSeek Harness' },
-  '.devin': { id: 'devin', name: 'Devin Desktop' },
-  '.windsurf': { id: 'windsurf', name: 'Windsurf' },
-  '.forge': { id: 'forgecode', name: 'ForgeCode' },
-  '.codebuddy': { id: 'codebuddy', name: 'CodeBuddy Code' },
-  '.codestudio': { id: 'codestudio', name: 'Code Studio' },
-  '.continue': { id: 'continue', name: 'Continue' },
-  '.cospec': { id: 'costrict', name: 'CoStrict' },
-  '.crush': { id: 'crush', name: 'Crush' },
-  '.easycode': { id: 'easycode', name: 'EasyCode' },
-  '.factory': { id: 'factory', name: 'Factory Droid' },
-  '.gigacode': { id: 'gigacode', name: 'GigaCode' },
-  '.grok': { id: 'grok', name: 'Grok Build' },
-  '.gsd': { id: 'gsd', name: 'GSD' },
-  '.hermes': { id: 'hermes', name: 'Hermes Agent' },
-  '.iflow': { id: 'iflow', name: 'iFlow' },
-  '.junie': { id: 'junie', name: 'Junie' },
-  '.kilocode': { id: 'kilocode', name: 'Kilo Code' },
-  '.kilo': { id: 'kilocode', name: 'Kilo Code' },
-  '.kimi-code': { id: 'kimi', name: 'Kimi Code' },
-  '.kimi': { id: 'kimi', name: 'Kimi Code' },
-  '.kiro': { id: 'kiro', name: 'Kiro' },
-  '.lingma': { id: 'lingma', name: 'Lingma' },
-  '.minimax': { id: 'minimax-code', name: 'MiniMax Code' },
-  '.vibe': { id: 'vibe', name: 'Mistral Vibe' },
-  '.omp': { id: 'oh-my-pi', name: 'Oh My Pi' },
-  '.opencode': { id: 'opencode', name: 'OpenCode' },
-  '.pi': { id: 'pi', name: 'Pi' },
-  '.codeassistant': { id: 'codeassistant', name: 'SourceCraft Code Assistant' },
-  '.qoder': { id: 'qoder', name: 'Qoder' },
-  '.qwen': { id: 'qwen', name: 'Qwen Code' },
-  '.rovodev': { id: 'rovodev', name: 'Rovo Dev CLI' },
-  '.roo': { id: 'roocode', name: 'Roo Code' },
-  '.trae': { id: 'trae', name: 'Trae' },
-  '.veai': { id: 'veai', name: 'Veai' },
-  '.warp': { id: 'warp', name: 'Warp' },
-  '.zed': { id: 'zed', name: 'Zed Agent' },
-  '.zcode': { id: 'zcode', name: 'ZCode' },
-});
+export const VALID_SCOPES = Object.freeze(['auto', 'global', 'project', 'all']);
 
 const IGNORED_DOT_DIRS = new Set(['.git', '.cache', '.vscode', '.idea']);
 
+/** Как generated-fingerprint апстрима: без BOM, переводы строк LF. */
 export function normalizeLf(text) {
-  return text.replace(/\r\n/g, '\n');
+  return String(text).replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
 }
 
 function isFile(absPath) {
@@ -212,56 +134,73 @@ export function detectInstalledOpenspecVersion() {
 /**
  * Подтягивает свежий коммит `OnePro/openspec_ru` с GitHub прямо в `~/.openspec-ru/runtime/`,
  * чтобы команда `update` никогда не зависела от закэшированной папки `_npx`.
+ *
+ * Предпочитается ветка `v<expectedMajor>` (если есть на origin), иначе `main`. Перед заменой
+ * runtime проверяется мажорная версия `dist-ru/bundle-meta.json` полученного коммита; при
+ * расхождении runtime не трогается: `{ updated: false, reason: 'major-mismatch' }`.
+ * Любая ошибка git (fetch/reset/clone) даёт `updated: false`.
  */
 export function pullLatestRuntimeFromGithub(options = {}) {
   const homeDir = options.homeDir ?? os.homedir();
   const repoUrl = options.repoUrl ?? GITHUB_REPO_URL;
   const runtimeDir = resolve(homeDir, '.openspec-ru', 'runtime');
+  const expectedMajor = options.expectedMajor ?? majorVersion(readBundleMeta().openspecVersion);
+  const failed = (reason) => ({ updated: false, reason, runtimeDir, bundleDir: null });
+  const git = (args, timeout) =>
+    spawnSync('git', ['-c', 'core.autocrlf=false', ...args], { encoding: 'utf8', timeout });
+  const succeeded = (res) => !res.error && res.status === 0;
+  const parseMajor = (text) => {
+    try {
+      return majorVersion(JSON.parse(text).openspecVersion);
+    } catch {
+      return null;
+    }
+  };
+  const branchOf = (lsRes) => (lsRes.stdout?.trim() ? `v${expectedMajor}` : 'main');
 
   try {
     mkdirSync(dirname(runtimeDir), { recursive: true });
     if (isDir(resolve(runtimeDir, '.git'))) {
-      const fetchRes = spawnSync(
-        'git',
-        ['-c', 'core.autocrlf=false', '-C', runtimeDir, 'fetch', '--depth', '1', 'origin', 'main'],
-        {
-          encoding: 'utf8',
-          timeout: 20000,
-        },
-      );
-      if (fetchRes.status === 0) {
-        spawnSync(
-          'git',
-          ['-c', 'core.autocrlf=false', '-C', runtimeDir, 'reset', '--hard', 'origin/main'],
-          {
-            encoding: 'utf8',
-            timeout: 10000,
-          },
-        );
-        return { updated: true, runtimeDir, bundleDir: resolve(runtimeDir, 'dist-ru') };
+      const lsRes = git(['-C', runtimeDir, 'ls-remote', '--heads', 'origin', `v${expectedMajor}`], 20000);
+      if (!succeeded(lsRes)) return failed('fetch-failed');
+      const branch = branchOf(lsRes);
+      if (!succeeded(git(['-C', runtimeDir, 'fetch', '--depth', '1', 'origin', branch], 20000))) {
+        return failed('fetch-failed');
       }
+      const metaRes = git(['-C', runtimeDir, 'show', 'FETCH_HEAD:dist-ru/bundle-meta.json'], 10000);
+      if (!succeeded(metaRes)) return failed('no-bundle');
+      if (parseMajor(metaRes.stdout) !== expectedMajor) return failed('major-mismatch');
+      if (!succeeded(git(['-C', runtimeDir, 'reset', '--hard', 'FETCH_HEAD'], 10000))) {
+        return failed('reset-failed');
+      }
+      return { updated: true, runtimeDir, bundleDir: resolve(runtimeDir, 'dist-ru') };
     }
 
     // Если в runtime ещё нет git-клона — клонируем с GitHub во временную папку и заменяем
+    const lsRes = git(['ls-remote', '--heads', repoUrl, `v${expectedMajor}`], 20000);
+    if (!succeeded(lsRes)) return failed('clone-failed');
+    const branch = branchOf(lsRes);
     const tmpClone = resolve(homeDir, '.openspec-ru', `runtime-tmp-${Date.now()}`);
-    const cloneRes = spawnSync(
-      'git',
-      ['-c', 'core.autocrlf=false', 'clone', '--depth', '1', repoUrl, tmpClone],
-      {
-        encoding: 'utf8',
-        timeout: 30000,
-      },
-    );
-    if (cloneRes.status === 0 && isDir(resolve(tmpClone, 'dist-ru'))) {
+    try {
+      const cloneRes = git(
+        ['clone', '--depth', '1', ...(branch === 'main' ? [] : ['--branch', branch]), repoUrl, tmpClone],
+        30000,
+      );
+      if (!succeeded(cloneRes) || !isFile(resolve(tmpClone, 'dist-ru', 'bundle-meta.json'))) {
+        return failed('clone-failed');
+      }
+      if (parseMajor(readFileSync(resolve(tmpClone, 'dist-ru', 'bundle-meta.json'), 'utf8')) !== expectedMajor) {
+        return failed('major-mismatch');
+      }
       cpSync(tmpClone, runtimeDir, { recursive: true, force: true });
-      spawnSync(process.platform === 'win32' ? 'cmd.exe' : 'rm', process.platform === 'win32' ? ['/d', '/s', '/c', `rmdir /s /q "${tmpClone}"`] : ['-rf', tmpClone]);
-      return { updated: true, runtimeDir, bundleDir: resolve(runtimeDir, 'dist-ru') };
+    } finally {
+      rmSync(tmpClone, { recursive: true, force: true });
     }
+    return { updated: true, runtimeDir, bundleDir: resolve(runtimeDir, 'dist-ru') };
   } catch {
     // При отсутствии сети продолжаем с локальным бандлом
+    return failed('error');
   }
-
-  return { updated: false, runtimeDir, bundleDir: null };
 }
 
 /**
@@ -378,508 +317,784 @@ export function replaceBetweenMarkers(fileContent, ruTemplateContent) {
   );
 }
 
+
 /**
- * Сканирует проект на наличие OpenSpec-артефактов инструментов вне топ-5.
- * Ничего не изменяет; возвращает список неподдерживаемых инструментов и их файлов.
+ * Извлекает мажорную версию (`'v2.4.1'` → `2`). Возвращает null, если версия не распознана.
  */
-export function detectUnsupportedTools(projectDir) {
-  if (!isDir(projectDir)) return [];
-  const byId = new Map();
+export function majorVersion(ver) {
+  const m = String(ver ?? '').replace(/^v/, '').match(/^(\d+)(?:\.|$)/);
+  return m ? Number(m[1]) : null;
+}
 
-  function addArtifact(dirName, relFile, overrideInfo = null) {
-    const info = overrideInfo ?? KNOWN_UNSUPPORTED_DIRS[dirName] ?? {
-      id: dirName.replace(/^\./, ''),
-      name: dirName,
-    };
-    let entry = byId.get(info.id);
-    if (!entry) {
-      entry = { id: info.id, name: info.name, dirs: new Set(), files: [] };
-      byId.set(info.id, entry);
-    }
-    entry.dirs.add(dirName);
-    if (!entry.files.includes(relFile)) {
-      entry.files.push(relFile);
-    }
+const GENERATED_VERSION_RE =
+  /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+
+const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+
+function expandHome(p, homeDir) {
+  if (p === '~') return homeDir;
+  if (p.startsWith('~/')) return join(homeDir, p.slice(2));
+  return p;
+}
+
+function isSymlink(absPath) {
+  try {
+    return lstatSync(absPath).isSymbolicLink();
+  } catch {
+    return false;
   }
+}
 
-  const rootEntries = readdirSync(projectDir).sort();
-  for (const dirName of rootEntries) {
-    if (!dirName.startsWith('.') || IGNORED_DOT_DIRS.has(dirName)) continue;
-    const dirAbs = resolve(projectDir, dirName);
-    if (!isDir(dirAbs)) continue;
-
-    // 1. Проверяем <dirName>/skills/openspec-*/SKILL.md, если это не skillsDir топ-5
-    const relSkillsDir = posix.join(dirName, 'skills');
-    if (!TOP5_SKILLS_DIRS.has(relSkillsDir)) {
-      const skillsAbs = resolve(dirAbs, 'skills');
-      if (isDir(skillsAbs)) {
-        for (const skillEntry of readdirSync(skillsAbs).sort()) {
-          if (!skillEntry.startsWith('openspec-')) continue;
-          const skillFileAbs = resolve(skillsAbs, skillEntry, SKILL_FILE);
-          if (isFile(skillFileAbs)) {
-            addArtifact(dirName, posix.join(relSkillsDir, skillEntry, SKILL_FILE));
-          }
-        }
-      }
+/** Удаляет поле `allowed-tools` из YAML frontmatter (для агента eve, как в апстриме). */
+function stripAllowedToolsFrontmatter(text) {
+  const m = text.match(/^---\n([\s\S]*?)\n---(\n|$)/);
+  if (!m) return text;
+  const out = [];
+  let skipping = false;
+  for (const line of m[1].split('\n')) {
+    if (/^allowed-tools\s*:/.test(line)) {
+      skipping = true;
+      continue;
     }
-
-    // 2. Проверяем подкаталоги команд/воркфлоу/промптов
-    const subDirs = ['commands', 'command', 'prompts', 'workflows', 'openspec/commands'];
-    for (const sub of subDirs) {
-      const relSub = posix.join(dirName, sub);
-      if (TOP5_COMMANDS_DIRS.has(relSub)) continue;
-      const subAbs = resolve(projectDir, relSub);
-      if (!isDir(subAbs)) continue;
-
-      const relOpsxSub = posix.join(relSub, 'opsx');
-      if (!TOP5_COMMANDS_DIRS.has(relOpsxSub)) {
-        const opsxAbs = resolve(subAbs, 'opsx');
-        if (isDir(opsxAbs)) {
-          for (const f of readdirSync(opsxAbs).sort()) {
-            if (!/\.(md|toml|prompt)$/i.test(f)) continue;
-            const fileAbs = resolve(opsxAbs, f);
-            if (isFile(fileAbs)) {
-              addArtifact(dirName, posix.join(relOpsxSub, f));
-            }
-          }
-        }
-      }
-
-      for (const f of readdirSync(subAbs).sort()) {
-        if (!f.startsWith('opsx-')) continue;
-        const fileAbs = resolve(subAbs, f);
-        if (isFile(fileAbs)) {
-          const override =
-            dirName === '.agents' && sub === 'workflows'
-              ? { id: 'antigravity', name: 'Antigravity' }
-              : null;
-          addArtifact(dirName, posix.join(relSub, f), override);
-        }
-      }
-    }
+    if (skipping && /^(\s+|- )/.test(line)) continue;
+    skipping = false;
+    out.push(line);
   }
-
-  return [...byId.values()].map((e) => ({
-    id: e.id,
-    name: e.name,
-    dirs: [...e.dirs],
-    files: e.files.sort(),
-  }));
+  return `---\n${out.join('\n')}\n---${m[2]}${text.slice(m[0].length)}`;
 }
 
 /**
- * Применяет русскоязычные артефакты OpenSpec к проекту пользователя.
+ * Корень принадлежит исключительно агенту eve (каталог из bundle-meta.tools, сейчас `agent/skills`),
+ * а не общему .agents/skills.
+ */
+function isEveRoot(root) {
+  return root.toolIds.length > 0 && root.toolIds.every((id) => id === 'eve');
+}
+
+/** Каталог скилла лежит прямо в корне eve (а не симлинком на общий .agents/skills). */
+function isEveSkillDir({ root, rootReal, realSkillDir }) {
+  return isEveRoot(root) && dirname(realSkillDir) === rootReal;
+}
+
+/** Читает состояние RU-патча из `<home>/.openspec-ru/state.json` (никогда не трогает .skill-lock.json). */
+export function readRuState(homeDir = os.homedir()) {
+  try {
+    const parsed = JSON.parse(readFileSync(join(homeDir, '.openspec-ru', 'state.json'), 'utf8'));
+    if (parsed && typeof parsed === 'object') {
+      return { ...parsed, files: parsed.files && typeof parsed.files === 'object' ? parsed.files : {} };
+    }
+  } catch {
+    // Нет файла или он повреждён — начинаем с пустого состояния
+  }
+  return { files: {} };
+}
+
+export function writeRuState(homeDir = os.homedir(), state = { files: {} }) {
+  const stateFile = join(homeDir, '.openspec-ru', 'state.json');
+  mkdirSync(dirname(stateFile), { recursive: true });
+  writeFileSync(stateFile, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
+  return stateFile;
+}
+
+/** Значение skillsScope без хвостового `# комментария` и кавычек: 'global' | 'project' | undefined. */
+function parseScalarScope(value) {
+  if (typeof value !== 'string') return undefined;
+  const bare = value.replace(/\s+#.*$/, '').trim().replace(/^(["'])(.*)\1$/, '$2');
+  return bare === 'global' || bare === 'project' ? bare : undefined;
+}
+
+/** Читает и разбирает openspec/config.yaml (или config.yml) проекта; null, если файла нет. */
+function readProjectConfig(targetDir) {
+  for (const name of ['config.yaml', 'config.yml']) {
+    const abs = join(targetDir, 'openspec', name);
+    if (!isFile(abs)) continue;
+    const text = normalizeLf(readFileSync(abs, 'utf8'));
+    let parsed = null;
+    let parseError = null;
+    try {
+      parsed = parseYaml(text);
+    } catch (err) {
+      parseError = err.message;
+    }
+    const obj = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    let skillsScope = parseScalarScope(obj.skillsScope);
+    let preset = obj.preset;
+    if (parseError) {
+      // Упрощённый парсер не понял синтаксис (flow-map и т.п.): ищем ключи построчно без комментариев
+      const stripped = text.split('\n').map((l) => (/^\s*#/.test(l) ? '' : l)).join('\n');
+      skillsScope = stripped.match(/^skillsScope:[ \t]*["']?(global|project)\b/m)?.[1];
+      preset = /^preset[ \t]*:/m.test(stripped) ? '(не разобран)' : undefined;
+    }
+    return {
+      abs,
+      rel: `openspec/${name}`,
+      text,
+      parseError,
+      skillsScope,
+      preset,
+      context: typeof obj.context === 'string' ? obj.context : undefined,
+    };
+  }
+  return null;
+}
+
+/**
+ * Короткий отпечаток сгенерированного файла, как fingerprintGeneratedContent апстрима:
+ * без BOM и CRLF, валидный semver в `generatedBy:` frontmatter заменён на «<generated-version>».
+ */
+export function fingerprintReleasedContent(content) {
+  const normalized = normalizeLf(content);
+  const frontmatter = normalized.match(/^---\n[\s\S]*?\n---(?:\n|$)/)?.[0];
+  let text = normalized;
+  if (frontmatter) {
+    const versionLine = /^([ \t]*generatedBy:[ \t]*)(?:"([^"\n]+)"|'([^'\n]+)'|([^\s"'#]+))[ \t]*$/m;
+    const replaced = frontmatter.replace(versionLine, (line, prefix, dq, sq, bare) => {
+      const version = dq ?? sq ?? bare;
+      return version && GENERATED_VERSION_RE.test(version) ? `${prefix}"<generated-version>"` : line;
+    });
+    text = replaced + normalized.slice(frontmatter.length);
+  }
+  return createHash('sha256').update(text, 'utf8').digest('hex').slice(0, 16);
+}
+
+/** Корни скиллов: { scopeKind, label, absDir, toolIds }, глобальные и проектные. */
+function buildSkillRoots(meta, targetDir, homeDir) {
+  const tools = Array.isArray(meta.tools) ? meta.tools : [];
+  const make = (scopeKind, shared, pick, toAbs) => {
+    const map = new Map();
+    const add = (label, toolId) => {
+      if (!label) return;
+      const absDir = toAbs(label);
+      let root = map.get(absDir);
+      if (!root) {
+        root = { scopeKind, label, absDir, toolIds: [] };
+        map.set(absDir, root);
+      }
+      if (toolId && !root.toolIds.includes(toolId)) root.toolIds.push(toolId);
+    };
+    add(shared);
+    for (const tool of tools) add(pick(tool), tool.id);
+    return [...map.values()];
+  };
+  return {
+    global: make(
+      'global',
+      meta.globalSharedSkillsDir || '~/.agents/skills',
+      (t) => t.globalSkillsDir,
+      (p) => resolve(expandHome(p, homeDir)),
+    ),
+    project: make(
+      'project',
+      meta.sharedSkillsDir || '.agents/skills',
+      (t) => t.projectSkillsDir,
+      (p) => resolve(targetDir, p),
+    ),
+  };
+}
+
+function resolveScopeFlags(scope, config) {
+  if (scope === 'global') return { includeGlobal: true, includeProject: false };
+  if (scope === 'project') return { includeGlobal: false, includeProject: true };
+  if (scope === 'all') return { includeGlobal: true, includeProject: true };
+  if (config?.skillsScope === 'project') return { includeGlobal: false, includeProject: true };
+  return { includeGlobal: true, includeProject: true };
+}
+
+/** Найденные установленные скиллы (по точному имени каталога) с разрешёнными симлинками. */
+function listInstalledSkills(roots, knownSkills, warnings) {
+  const found = [];
+  for (const root of roots) {
+    if (!isDir(root.absDir)) continue;
+    let rootReal;
+    let entries;
+    try {
+      rootReal = realpathSync(root.absDir);
+      entries = readdirSync(root.absDir).sort();
+    } catch {
+      continue;
+    }
+    for (const dirName of entries) {
+      if (!knownSkills.has(dirName)) continue;
+      const skillAbs = join(root.absDir, dirName);
+      let realSkillDir;
+      try {
+        const st = lstatSync(skillAbs);
+        if (!st.isSymbolicLink() && !st.isDirectory()) continue;
+        realSkillDir = realpathSync(skillAbs);
+      } catch {
+        warnings.push(`Предупреждение: битый симлинк скилла пропущен: ${skillAbs}`);
+        continue;
+      }
+      if (!isDir(realSkillDir) || !isFile(join(realSkillDir, SKILL_FILE))) continue;
+      found.push({ root, rootReal, dirName, skillAbs, realSkillDir });
+    }
+  }
+  return found;
+}
+
+function expectedSkillFiles(meta, skill) {
+  const files = meta.skillFiles?.[skill];
+  return Array.isArray(files) && files.length > 0 ? files : [SKILL_FILE];
+}
+
+/**
+ * Проверяет установленные файлы встроенных скиллов на ручные правки: каждый файл должен
+ * совпасть с EN/RU-отпечатком бандла или с хэшем, записанным в ~/.openspec-ru/state.json.
+ */
+export function inspectSkillEdits({
+  targetDir = process.cwd(),
+  scope = 'auto',
+  bundleDir = DEFAULT_BUNDLE_DIR,
+  homeDir = os.homedir(),
+} = {}) {
+  const projectDir = resolve(targetDir);
+  const meta = readBundleMeta(resolve(bundleDir));
+  const state = readRuState(homeDir);
+  const config = isDir(projectDir) ? readProjectConfig(projectDir) : null;
+  const { includeGlobal, includeProject } = resolveScopeFlags(scope, config);
+  const allRoots = buildSkillRoots(meta, projectDir, homeDir);
+  const roots = [
+    ...(includeGlobal ? allRoots.global : []),
+    ...(includeProject ? allRoots.project : []),
+  ];
+  const builtin = new Set(meta.skills.filter((s) => s !== UI_SKILL_DIR));
+  const releasedSet = new Set(meta.fingerprints?.released ?? []);
+  const modifiedFiles = [];
+  const visited = new Set();
+  let checkedCount = 0;
+
+  for (const item of listInstalledSkills(roots, builtin, [])) {
+    for (const relFile of expectedSkillFiles(meta, item.dirName)) {
+      const abs = join(item.realSkillDir, relFile);
+      if (!existsSync(abs)) continue;
+      const realFile = realpathSync(abs);
+      if (visited.has(realFile)) continue;
+      visited.add(realFile);
+      checkedCount++;
+      const raw = readFileSync(realFile, 'utf8');
+      const hash = sha256(normalizeLf(raw));
+      const key = `${item.dirName}/${relFile}`;
+      const known =
+        meta.fingerprints?.en?.[key] === hash ||
+        meta.fingerprints?.enEve?.[key] === hash ||
+        meta.fingerprints?.ru?.[key] === hash ||
+        state.files?.[realFile] === hash ||
+        releasedSet.has(fingerprintReleasedContent(raw));
+      if (!known) modifiedFiles.push(realFile);
+    }
+  }
+  return { clean: modifiedFiles.length === 0, modifiedFiles, checkedCount };
+}
+
+const OPSX_SUBDIRS = ['commands', 'command', 'prompts', 'workflows'];
+
+/**
+ * Ищет legacy-артефакты OpenSpec v1 (файлы команд `/opsx:*` и каталоги выведенных
+ * из поддержки инструментов). Только читает; ничего не изменяет и не удаляет.
+ * Возвращает [{ id, name, dirs, files, retired, successorName? }].
+ */
+export function detectLegacyV1Artifacts(projectDir, meta = readBundleMeta(), { homeDir } = {}) {
+  const byKey = new Map();
+  const add = (key, info, dirName, relFile) => {
+    let entry = byKey.get(key);
+    if (!entry) {
+      entry = { ...info, dirs: [], files: [] };
+      byKey.set(key, entry);
+    }
+    if (!entry.dirs.includes(dirName)) entry.dirs.push(dirName);
+    if (relFile && !entry.files.includes(relFile)) entry.files.push(relFile);
+  };
+
+  const retired = new Map();
+  for (const t of meta?.retiredTools ?? []) {
+    if (t?.folder) retired.set(t.folder, t);
+  }
+
+  // Глобальные промпты Codex: `openspec update --force` удаляет их без проверки правок
+  const codexPrompts = homeDir ? join(homeDir, '.codex', 'prompts') : null;
+  if (codexPrompts && isDir(codexPrompts)) {
+    const info = { id: 'codex-global', name: '~/.codex/prompts', retired: false };
+    for (const f of readdirSync(codexPrompts).sort()) {
+      if (/^opsx-.*\.md$/.test(f) && isFile(join(codexPrompts, f))) {
+        add('opsx:global-codex', info, '~/.codex/prompts', posix.join('~/.codex/prompts', f));
+      }
+    }
+  }
+
+  for (const dirName of projectDir && isDir(projectDir) ? readdirSync(projectDir).sort() : []) {
+    if (!dirName.startsWith('.') || IGNORED_DOT_DIRS.has(dirName)) continue;
+    const dirAbs = join(projectDir, dirName);
+    if (!isDir(dirAbs)) continue;
+
+    const ret = retired.get(dirName);
+    if (ret) {
+      add(`retired:${ret.id}`, {
+        id: ret.id,
+        name: ret.name ?? ret.id,
+        retired: true,
+        successorName: ret.successorName ?? ret.successor,
+      }, dirName, null);
+    }
+
+    for (const sub of OPSX_SUBDIRS) {
+      const subAbs = join(dirAbs, sub);
+      if (!isDir(subAbs)) continue;
+      const info = { id: dirName.replace(/^\./, ''), name: dirName, retired: false };
+      const opsxAbs = join(subAbs, 'opsx');
+      if (isDir(opsxAbs)) {
+        for (const f of readdirSync(opsxAbs).sort()) {
+          if (isFile(join(opsxAbs, f))) add(`opsx:${dirName}`, info, dirName, posix.join(dirName, sub, 'opsx', f));
+        }
+      }
+      for (const f of readdirSync(subAbs).sort()) {
+        if (f.startsWith('opsx-') && isFile(join(subAbs, f))) {
+          add(`opsx:${dirName}`, info, dirName, posix.join(dirName, sub, f));
+        }
+      }
+    }
+  }
+
+  return [...byKey.values()].map((e) => ({ ...e, files: e.files.sort() }));
+}
+
+/** Совместимый алиас прежнего API. */
+export function detectUnsupportedTools(projectDir, meta) {
+  return detectLegacyV1Artifacts(projectDir, meta);
+}
+
+const RU_CONTEXT_RE = /Russian|Русск|русск/;
+export const CONTEXT_SNIPPET =
+  'context: |\n  Language: Russian\n  All artifacts must be written in Russian.\n' +
+  '  Keep OpenSpec structural headings and SHALL/MUST keywords in English.\n';
+
+/** Вставляет русский context после строки schema:/preset: (или в конец), сохраняя остальной текст. */
+function insertRussianContext(text) {
+  const lines = text.split('\n');
+  const idx = lines.findIndex((l) => /^(schema|preset)\s*:/.test(l));
+  const snippet = CONTEXT_SNIPPET.replace(/\n$/, '').split('\n');
+  if (idx === -1) {
+    const base = text.endsWith('\n') || text === '' ? text : `${text}\n`;
+    return `${base}${CONTEXT_SNIPPET}`;
+  }
+  let end = idx;
+  while (end + 1 < lines.length && /^(\s+\S|- )/.test(lines[end + 1])) end++;
+  lines.splice(end + 1, 0, ...snippet);
+  return lines.join('\n');
+}
+
+function listFilesRecursive(dir, prefix = '') {
+  const out = [];
+  for (const entry of readdirSync(dir).sort()) {
+    const rel = prefix ? posix.join(prefix, entry) : entry;
+    const abs = join(dir, entry);
+    if (isDir(abs)) out.push(...listFilesRecursive(abs, rel));
+    else if (isFile(abs)) out.push(rel);
+  }
+  return out;
+}
+
+/**
+ * Применяет русскоязычные артефакты OpenSpec v2 к глобальным и проектным скиллам.
  *
  * @param {string} projectDir Целевой каталог проекта
  * @param {object} [options]
  * @param {boolean} [options.dryRun=false] Не записывать изменения на диск
+ * @param {'auto'|'global'|'project'|'all'} [options.scope='auto'] Область применения
  * @param {string} [options.bundleDir] Путь к бандлу dist-ru/
- * @param {string|null} [options.openspecVersion] Явная версия установленного openspec CLI (для тестов)
+ * @param {string} [options.homeDir] Домашний каталог (для глобальных скиллов и state.json)
+ * @param {string|null} [options.installedVersion] Версия установленного openspec CLI (для тестов)
+ * @param {boolean} [options.allowVersionMismatch=false] Разрешить расхождение мажорной версии
  */
 export function applyRuPatch(projectDir, options = {}) {
   const targetDir = resolve(projectDir ?? process.cwd());
   const dryRun = Boolean(options.dryRun);
+  const scope = options.scope ?? 'auto';
   const bundleDir = resolve(options.bundleDir ?? DEFAULT_BUNDLE_DIR);
+  const homeDir = resolve(options.homeDir ?? os.homedir());
+  const allowVersionMismatch = Boolean(options.allowVersionMismatch);
   const meta = readBundleMeta(bundleDir);
 
   const bundleTag = meta.upstream?.tag ?? `v${meta.openspecVersion}`;
   const expectedVersion = meta.openspecVersion ?? bundleTag.replace(/^v/, '');
-
   const installedVersion =
-    options.openspecVersion !== undefined
-      ? options.openspecVersion
-      : detectInstalledOpenspecVersion();
+    options.installedVersion !== undefined ? options.installedVersion : detectInstalledOpenspecVersion();
 
   const warnings = [];
   const messages = [];
   let versionMismatch = null;
+  const header = `openspec-ru: бандл ${bundleTag} (OpenSpec ${expectedVersion})${dryRun ? ' [режим --dry-run, без записи на диск]' : ''}`;
 
-  if (installedVersion && majorMinor(installedVersion) !== majorMinor(expectedVersion)) {
-    const cleanInstalled = installedVersion.replace(/^v/, '');
-    versionMismatch = {
-      installed: cleanInstalled,
-      bundle: expectedVersion,
-      bundleTag,
-    };
-    warnings.push(
-      `Предупреждение: версия установленного OpenSpec CLI (v${cleanInstalled}) отличается от версии бандла (${bundleTag}).`,
-    );
-  }
-
-  if (!isDir(targetDir)) {
-    const msg = `Каталог проекта не найден: ${targetDir}. Сначала создайте проект и выполните «openspec init».`;
+  const emptyResult = () => ({
+    projectDir: targetDir,
+    dryRun,
+    scope,
+    effectiveScope: null,
+    bundleVersion: bundleTag,
+    openspecVersion: expectedVersion,
+    installedOpenspecVersion: installedVersion,
+    versionMismatch,
+    roots: [],
+    skills: { updated: [], unchanged: [] },
+    markers: { updated: [], unchanged: [] },
+    schemas: { updated: [], unchanged: [], skippedBecausePreset: false },
+    configUpdated: false,
+    bonus: { updated: [], unchanged: [] },
+    legacy: [],
+    unsupportedTools: [],
+    totalUpdated: 0,
+    totalUnchanged: 0,
+    allUpToDate: false,
+  });
+  const fail = (msg) => {
     messages.push(msg);
     return {
       ok: false,
       exitCode: 1,
-      projectDir: targetDir,
-      dryRun,
-      bundleVersion: bundleTag,
-      openspecVersion: expectedVersion,
-      installedOpenspecVersion: installedVersion,
-      versionMismatch,
-      detectedTools: [],
-      markers: { updated: [], unchanged: [] },
-      unsupportedTools: [],
-      totalUpdated: 0,
-      totalUnchanged: 0,
-      allUpToDate: false,
+      ...emptyResult(),
       warnings,
       messages,
-      report: [
-        `openspec-ru: бандл ${bundleTag} (OpenSpec ${expectedVersion})`,
-        ...warnings,
-        msg,
-      ].join('\n'),
+      report: [header, ...warnings, msg].join('\n'),
     };
+  };
+
+  if (!VALID_SCOPES.includes(scope)) {
+    return fail(`Некорректная область применения: «${scope}». Допустимые значения: ${VALID_SCOPES.join(', ')}.`);
   }
 
-  if (!existsSync(resolve(targetDir, '.git'))) {
-    const msg =
-      'В каталоге не инициализирован Git (.git не найден). Инициализация и применение OpenSpec заблокированы — запускайте команду только в корне Git-репозитория («git init»).';
-    messages.push(msg);
-    return {
-      ok: false,
-      exitCode: 1,
-      projectDir: targetDir,
-      dryRun,
-      bundleVersion: bundleTag,
-      openspecVersion: expectedVersion,
-      installedOpenspecVersion: installedVersion,
-      versionMismatch,
-      detectedTools: [],
-      markers: { updated: [], unchanged: [] },
-      unsupportedTools: [],
-      totalUpdated: 0,
-      totalUnchanged: 0,
-      allUpToDate: false,
-      warnings,
-      messages,
-      report: [
-        `openspec-ru: бандл ${bundleTag} (OpenSpec ${expectedVersion})`,
-        ...warnings,
-        msg,
-      ].join('\n'),
-    };
-  }
-
-  const detectedTools = [];
-
-  for (const layout of ALL_TOOL_LAYOUTS) {
-    const updated = [];
-    const unchanged = [];
-    let skillsUpdated = 0;
-    let skillsUnchanged = 0;
-    let commandsUpdated = 0;
-    let commandsUnchanged = 0;
-
-    // 1. Skills: проверяем только существующие <skillsDir>/openspec-*/SKILL.md
-    const projectSkillsAbs = resolve(targetDir, layout.skillsDir);
-    if (isDir(projectSkillsAbs)) {
-      const skillEntries = readdirSync(projectSkillsAbs).sort();
-      for (const dirName of skillEntries) {
-        if (!dirName.startsWith('openspec-')) continue;
-        const relPath = skillPath(layout.id, dirName);
-        const targetFile = resolve(targetDir, relPath);
-        if (!isFile(targetFile)) continue;
-
-        const ruToolSkill = resolve(bundleDir, 'tool-skills', layout.id, relPath);
-        const ruFallbackSkill = resolve(bundleDir, 'skills', dirName, SKILL_FILE);
-        let ruContent = null;
-        if (isFile(ruToolSkill)) {
-          ruContent = readFileSync(ruToolSkill, 'utf8');
-        } else if (isFile(ruFallbackSkill)) {
-          ruContent = formatFallbackSkillContent(
-            readFileSync(ruFallbackSkill, 'utf8'),
-            layout,
-            expectedVersion,
-          );
-        }
-        if (ruContent === null) continue;
-
-        const currentContent = readFileSync(targetFile, 'utf8');
-        if (normalizeLf(currentContent) === normalizeLf(ruContent)) {
-          unchanged.push(relPath);
-          skillsUnchanged++;
-        } else {
-          if (!dryRun) {
-            writeFileSync(targetFile, normalizeLf(ruContent), 'utf8');
-          }
-          updated.push(relPath);
-          skillsUpdated++;
-        }
+  if (installedVersion) {
+    const cleanInstalled = String(installedVersion).replace(/^v/, '');
+    const installedMajor = majorVersion(cleanInstalled);
+    const expectedMajor = majorVersion(expectedVersion);
+    if (installedMajor !== null && expectedMajor !== null && installedMajor !== expectedMajor) {
+      versionMismatch = { installed: cleanInstalled, bundle: expectedVersion, bundleTag, major: true };
+      if (!allowVersionMismatch) {
+        return fail(
+          `Несовместимые мажорные версии: установлен OpenSpec CLI ${cleanInstalled}, а бандл собран для ${expectedVersion}. ` +
+            `Обновите CLI командой «openspec update» (npm i -g @fission-ai/openspec@latest) либо для OpenSpec 1.x используйте ` +
+            `«npx github:OnePro/openspec_ru#v1.16.0». Чтобы всё равно применить бандл, добавьте --allow-version-mismatch.`,
+        );
       }
-    }
-
-    // 2. Commands: проверяем только существующие файлы команд opsx
-    if (layout.commandPattern) {
-      const knownCommandIds = new Set(meta.commands ?? []);
-      const bundleCmdDir = resolve(bundleDir, 'commands', layout.id, layout.commandsDir);
-      if (isDir(bundleCmdDir)) {
-        for (const f of readdirSync(bundleCmdDir)) {
-          if (layout.commandExt && f.endsWith(layout.commandExt)) {
-            const base = f.slice(0, -layout.commandExt.length);
-            const id = base.startsWith('opsx-') ? base.slice('opsx-'.length) : base;
-            if (id) knownCommandIds.add(id);
-          }
-        }
-      }
-
-      for (const cmdId of [...knownCommandIds].sort()) {
-        const relPath = commandPath(layout.id, cmdId);
-        if (!relPath) continue;
-        const targetFile = resolve(targetDir, relPath);
-        if (!isFile(targetFile)) continue;
-
-        const ruFile = resolve(bundleDir, 'commands', layout.id, relPath);
-        if (!isFile(ruFile)) continue;
-
-        const currentContent = readFileSync(targetFile, 'utf8');
-        const ruContent = readFileSync(ruFile, 'utf8');
-        if (normalizeLf(currentContent) === normalizeLf(ruContent)) {
-          unchanged.push(relPath);
-          commandsUnchanged++;
-        } else {
-          if (!dryRun) {
-            writeFileSync(targetFile, normalizeLf(ruContent), 'utf8');
-          }
-          updated.push(relPath);
-          commandsUpdated++;
-        }
-      }
-    }
-
-    if (updated.length > 0 || unchanged.length > 0) {
-      detectedTools.push({
-        id: layout.id,
-        name: layout.name,
-        updated,
-        unchanged,
-        skillsUpdated,
-        skillsUnchanged,
-        commandsUpdated,
-        commandsUnchanged,
-      });
-    }
-  }
-
-  // 3. Маркерные блоки в AGENTS.md / CLAUDE.md / openspec/AGENTS.md (если в бандле есть шаблон)
-  const markers = { updated: [], unchanged: [] };
-  const markerCandidates = ['AGENTS.md', 'CLAUDE.md', 'openspec/AGENTS.md'];
-  for (const relCandidate of markerCandidates) {
-    const targetFile = resolve(targetDir, relCandidate);
-    if (!isFile(targetFile)) continue;
-    const currentContent = readFileSync(targetFile, 'utf8');
-    if (
-      !currentContent.includes(OPENSPEC_MARKERS.start) ||
-      !currentContent.includes(OPENSPEC_MARKERS.end)
-    ) {
-      continue;
-    }
-    const ruCandidate = resolve(bundleDir, relCandidate);
-    const ruMarkerFallback = resolve(bundleDir, 'markers', relCandidate);
-    const ruFile = isFile(ruCandidate)
-      ? ruCandidate
-      : isFile(ruMarkerFallback)
-        ? ruMarkerFallback
-        : null;
-    if (!ruFile) continue;
-
-    const ruTemplate = readFileSync(ruFile, 'utf8');
-    const patched = replaceBetweenMarkers(currentContent, ruTemplate);
-    if (patched === null) continue;
-
-    if (normalizeLf(currentContent) === normalizeLf(patched)) {
-      markers.unchanged.push(relCandidate);
-    } else {
-      if (!dryRun) {
-        writeFileSync(targetFile, normalizeLf(patched), 'utf8');
-      }
-      markers.updated.push(relCandidate);
-    }
-  }
-
-  // 4. Неподдерживаемые инструменты (вне топ-5)
-  const unsupportedTools = detectUnsupportedTools(targetDir);
-  for (const u of unsupportedTools) {
-    warnings.push(
-      `Предупреждение: инструмент «${u.name}» (${u.dirs.join(', ')}) не поддерживается (поддерживаются топ-5: ${TOOL_IDS.join(', ')}). Его файлы (${u.files.length}) не изменены.`,
-    );
-  }
-
-  const totalUpdated =
-    detectedTools.reduce((acc, t) => acc + t.updated.length, 0) + markers.updated.length;
-  const totalUnchanged =
-    detectedTools.reduce((acc, t) => acc + t.unchanged.length, 0) + markers.unchanged.length;
-  const hasSupportedArtifacts = detectedTools.length > 0 || markers.updated.length + markers.unchanged.length > 0;
-
-  // 5. Русские схемы (openspec/schemas/spec-driven) и языковой контекст в openspec/config.yaml
-  const schemas = { updated: [], unchanged: [] };
-  let configUpdated = false;
-  let configUnchanged = false;
-  const configRel = 'openspec/config.yaml';
-  const configAbs = resolve(targetDir, configRel);
-  const bundleSchemasDir = resolve(bundleDir, 'schemas');
-
-  if (hasSupportedArtifacts && isFile(configAbs) && isDir(bundleSchemasDir)) {
-    function syncSchemaDir(relDir) {
-      const srcDir = resolve(bundleSchemasDir, relDir);
-      for (const entry of readdirSync(srcDir).sort()) {
-        const relSub = relDir ? posix.join(relDir, entry) : entry;
-        const srcAbs = resolve(bundleSchemasDir, relSub);
-        if (isDir(srcAbs)) {
-          syncSchemaDir(relSub);
-        } else if (isFile(srcAbs)) {
-          const destRel = posix.join('openspec/schemas', relSub);
-          const destAbs = resolve(targetDir, destRel);
-          const ruContent = readFileSync(srcAbs, 'utf8');
-          if (isFile(destAbs) && normalizeLf(readFileSync(destAbs, 'utf8')) === normalizeLf(ruContent)) {
-            schemas.unchanged.push(destRel);
-          } else {
-            if (!dryRun) {
-              mkdirSync(dirname(destAbs), { recursive: true });
-              writeFileSync(destAbs, normalizeLf(ruContent), 'utf8');
-            }
-            schemas.updated.push(destRel);
-          }
-        }
-      }
-    }
-    syncSchemaDir('');
-
-    const cfgContent = normalizeLf(readFileSync(configAbs, 'utf8'));
-    const langSnippet = 'context: |\n  Language: Russian\n  All artifacts must be written in Russian.\n';
-    if (/^context\s*:/m.test(cfgContent)) {
-      configUnchanged = true;
-    } else {
-      const updatedCfg = cfgContent.replace(/^(schema:\s*[^\n]+\n)/m, `$1\n${langSnippet}`);
-      const finalCfg = updatedCfg !== cfgContent ? updatedCfg : `${langSnippet}\n${cfgContent}`;
-      if (!dryRun) {
-        writeFileSync(configAbs, finalCfg, 'utf8');
-      }
-      configUpdated = true;
-    }
-  }
-
-  // 5b. Скилл openspec-ui и команда ui веб-панели: только в инициализированном проекте (есть openspec/config.yaml)
-  //      для инструментов из detectedTools, где есть каталог skills или команд. В totalUpdated не входят.
-  const bonus = { updated: [], unchanged: [] };
-  if (isFile(configAbs)) {
-    const syncBonusFile = (relPath, srcAbs) => {
-      if (!isFile(srcAbs)) return;
-      const targetAbs = resolve(targetDir, relPath);
-      const ruContent = normalizeLf(readFileSync(srcAbs, 'utf8'));
-      if (isFile(targetAbs) && normalizeLf(readFileSync(targetAbs, 'utf8')) === ruContent) {
-        bonus.unchanged.push(relPath);
-        return;
-      }
-      if (!dryRun) {
-        mkdirSync(dirname(targetAbs), { recursive: true });
-        writeFileSync(targetAbs, ruContent, 'utf8');
-      }
-      bonus.updated.push(relPath);
-    };
-
-    for (const detected of detectedTools) {
-      const layout = ALL_TOOL_LAYOUTS.find((t) => t.id === detected.id);
-      if (!layout) continue;
-      const uiSkillRel = skillPath(layout.id, UI_SKILL_DIR);
-      if (isDir(resolve(targetDir, layout.skillsDir))) {
-        const toolSkillSrc = resolve(bundleDir, 'tool-skills', layout.id, uiSkillRel);
-        const fallbackSkillSrc = resolve(bundleDir, 'skills', UI_SKILL_DIR, SKILL_FILE);
-        syncBonusFile(uiSkillRel, isFile(toolSkillSrc) ? toolSkillSrc : fallbackSkillSrc);
-      }
-      if (layout.commandPattern && isDir(resolve(targetDir, layout.commandsDir))) {
-        const uiCmdRel = commandPath(layout.id, UI_COMMAND_ID);
-        syncBonusFile(uiCmdRel, resolve(bundleDir, 'commands', layout.id, uiCmdRel));
-      }
-    }
-  }
-
-  if (!hasSupportedArtifacts && unsupportedTools.length === 0) {
-    const noArtifactsMsg =
-      'В проекте не обнаружено установленных артефактов OpenSpec. Сначала выполните «openspec init» в каталоге проекта.';
-    messages.push(noArtifactsMsg);
-    const reportLines = [
-      `openspec-ru: бандл ${bundleTag} (OpenSpec ${expectedVersion})${dryRun ? ' [dry-run]' : ''}`,
-      ...warnings,
-      noArtifactsMsg,
-    ];
-    return {
-      ok: false,
-      exitCode: 1,
-      projectDir: targetDir,
-      dryRun,
-      bundleVersion: bundleTag,
-      openspecVersion: expectedVersion,
-      installedOpenspecVersion: installedVersion,
-      versionMismatch,
-      detectedTools,
-      markers,
-      schemas,
-      configUpdated,
-      unsupportedTools,
-      totalUpdated: 0,
-      totalUnchanged: 0,
-      allUpToDate: false,
-      warnings,
-      messages,
-      report: reportLines.join('\n'),
-    };
-  }
-
-  const allUpToDate =
-    hasSupportedArtifacts &&
-    totalUpdated === 0 &&
-    schemas.updated.length === 0 &&
-    bonus.updated.length === 0 &&
-    !configUpdated;
-  const reportLines = [
-    `openspec-ru: бандл ${bundleTag} (OpenSpec ${expectedVersion})${dryRun ? ' [режим --dry-run, без записи на диск]' : ''}`,
-    ...warnings,
-  ];
-
-  if (detectedTools.length > 0) {
-    reportLines.push('Обнаруженные инструменты:');
-    for (const tool of detectedTools) {
-      const actionLabel = dryRun ? 'будет обновлено' : 'обновлено';
-      reportLines.push(
-        `  - ${tool.name} (${tool.id}): ${actionLabel} ${tool.updated.length} (skills: ${tool.skillsUpdated}, команды: ${tool.commandsUpdated}), уже актуально ${tool.unchanged.length}`,
+      warnings.push(
+        `Предупреждение: мажорная версия OpenSpec CLI (${cleanInstalled}) отличается от версии бандла (${bundleTag}); применяется из-за --allow-version-mismatch.`,
+      );
+    } else if (majorMinor(cleanInstalled) !== majorMinor(expectedVersion)) {
+      versionMismatch = { installed: cleanInstalled, bundle: expectedVersion, bundleTag, major: false };
+      warnings.push(
+        `Предупреждение: версия установленного OpenSpec CLI (v${cleanInstalled}) отличается от версии бандла (${bundleTag}).`,
       );
     }
   }
 
-  if (schemas.updated.length > 0 || schemas.unchanged.length > 0) {
-    const actionLabel = dryRun ? 'будет обновлено' : 'обновлено';
-    const cfgStatus = configUpdated
-      ? `, config.yaml: ${actionLabel}`
-      : configUnchanged
-        ? ', config.yaml: уже настроен'
-        : '';
-    reportLines.push(
-      `  - Схемы OpenSpec (openspec/schemas): ${actionLabel} ${schemas.updated.length}, уже актуально ${schemas.unchanged.length}${cfgStatus}`,
+  const targetExists = isDir(targetDir);
+  if (!targetExists && scope !== 'global') {
+    return fail(`Каталог проекта не найден: ${targetDir}. Сначала создайте проект и выполните «openspec init».`);
+  }
+
+  const config = targetExists ? readProjectConfig(targetDir) : null;
+  if (config?.parseError) {
+    warnings.push(`Предупреждение: не удалось разобрать ${config.rel} (${config.parseError}); skillsScope и preset определены построчно.`);
+  }
+  const { includeGlobal, includeProject } = resolveScopeFlags(scope, config);
+  const allRoots = buildSkillRoots(meta, targetDir, homeDir);
+  const globalPaths = new Set(allRoots.global.map((r) => r.absDir));
+  const roots = [
+    ...(includeGlobal ? allRoots.global : []),
+    ...(includeProject ? allRoots.project : []),
+  ];
+
+  const builtinSkills = new Set(meta.skills.filter((s) => s !== UI_SKILL_DIR));
+  const allSkills = new Set(meta.skills);
+
+  // Маркерные блоки (шаблоны необязательны: в v2-бандле их может не быть)
+  const markerFiles = [];
+  if (includeProject && targetExists) {
+    for (const rel of ['AGENTS.md', 'CLAUDE.md', 'openspec/AGENTS.md']) {
+      const abs = join(targetDir, rel);
+      if (!isFile(abs)) continue;
+      const text = readFileSync(abs, 'utf8');
+      if (!text.includes(OPENSPEC_MARKERS.start) || !text.includes(OPENSPEC_MARKERS.end)) continue;
+      const tpl = [resolve(bundleDir, rel), resolve(bundleDir, 'markers', rel)].find(isFile);
+      if (tpl) markerFiles.push({ rel, abs, tpl });
+    }
+  }
+
+  // Требование .git: только если затрагиваются файлы проекта
+  let hasProjectOpenspec = Boolean(config) || markerFiles.length > 0;
+  if (!hasProjectOpenspec && includeProject && targetExists) {
+    const projectOnly = allRoots.project.filter((r) => !globalPaths.has(r.absDir));
+    hasProjectOpenspec = listInstalledSkills(projectOnly, allSkills, []).length > 0;
+  }
+  const needGit = scope === 'project' || scope === 'all' || (scope === 'auto' && includeProject && hasProjectOpenspec);
+  if (needGit && !existsSync(join(targetDir, '.git'))) {
+    return fail(
+      'В каталоге не инициализирован Git (.git не найден). Инициализация и применение OpenSpec заблокированы — запускайте команду только в корне Git-репозитория («git init»). Для патча только глобальных скиллов используйте --scope global.',
     );
   }
 
-  if (markers.updated.length > 0 || markers.unchanged.length > 0) {
-    const actionLabel = dryRun ? 'будет обновлено' : 'обновлено';
-    reportLines.push(
-      `  - Маркерные блоки (AGENTS.md/CLAUDE.md): ${actionLabel} ${markers.updated.length}, уже актуально ${markers.unchanged.length}`,
-    );
+  const visited = new Set();
+  const stateFiles = {};
+  const skills = { updated: [], unchanged: [] };
+  const rootStats = new Map(roots.map((r) => [r.absDir, { ...r, updated: 0, unchanged: 0, detected: false }]));
+  const detectedByScope = { global: false, project: false };
+
+  const syncFile = ({ realDir, relFile, skill, srcAbs, strip, into, stat }) => {
+    const destAbs = join(realDir, relFile);
+    const exists = existsSync(destAbs);
+    const realKey = exists ? realpathSync(destAbs) : destAbs;
+    if (visited.has(realKey)) return;
+    visited.add(realKey);
+    let content = normalizeLf(readFileSync(srcAbs, 'utf8'));
+    if (strip && relFile === SKILL_FILE) content = stripAllowedToolsFrontmatter(content);
+    const hash = sha256(content);
+    stateFiles[realKey] = hash;
+    const entry = { path: realKey, skill, file: relFile, sha256: hash };
+    if (exists && normalizeLf(readFileSync(realKey, 'utf8')) === content) {
+      into.unchanged.push(entry);
+      if (stat) stat.unchanged++;
+      return;
+    }
+    if (!dryRun) {
+      mkdirSync(dirname(realKey), { recursive: true });
+      writeFileSync(realKey, content, 'utf8');
+    }
+    into.updated.push(entry);
+    if (stat) stat.updated++;
+  };
+
+  const installed = listInstalledSkills(roots, allSkills, warnings);
+  const uiExisting = [];
+  for (const item of installed) {
+    const stat = rootStats.get(item.root.absDir);
+    if (item.dirName === UI_SKILL_DIR) {
+      uiExisting.push(item);
+      continue;
+    }
+    stat.detected = true;
+    detectedByScope[item.root.scopeKind] = true;
+    const eveOnly = isEveSkillDir(item);
+    for (const relFile of expectedSkillFiles(meta, item.dirName)) {
+      const srcAbs = resolve(bundleDir, 'skills', item.dirName, relFile);
+      if (!isFile(srcAbs)) continue;
+      syncFile({ realDir: item.realSkillDir, relFile, skill: item.dirName, srcAbs, strip: eveOnly, into: skills, stat });
+    }
+  }
+  const skillsDetected = installed.length - uiExisting.length;
+
+  const linkUiIntoToolRoots = ({ shared, withSkills }) => {
+    const sharedUiDir = join(realpathSync(shared.absDir), UI_SKILL_DIR);
+    for (const r of withSkills) {
+      if (r.absDir === shared.absDir || isSymlink(r.absDir)) continue;
+      const rootReal = realpathSync(r.absDir);
+      if (rootReal === dirname(sharedUiDir)) continue;
+      const linkPath = join(r.absDir, UI_SKILL_DIR);
+      let st = null;
+      try {
+        st = lstatSync(linkPath);
+      } catch {
+        st = null;
+      }
+      const entry = { path: linkPath, skill: UI_SKILL_DIR, file: SKILL_FILE, sha256: sha256(normalizeLf(readFileSync(uiSrc, 'utf8'))) };
+      if (st?.isSymbolicLink()) {
+        // Симлинк на общий каталог — актуален; прочие симлинки/каталоги обработаны выше как установленные скиллы
+        let target = null;
+        try {
+          target = realpathSync(linkPath);
+        } catch {
+          target = null;
+        }
+        if (target === sharedUiDir || (existsSync(sharedUiDir) && target === realpathSync(sharedUiDir))) bonus.unchanged.push(entry);
+        continue;
+      }
+      if (st) continue;
+      if (isEveRoot(r)) {
+        // Eve получает копию без allowed-tools, симлинк на общий SKILL.md ему не подходит
+        syncFile({ realDir: join(rootReal, UI_SKILL_DIR), relFile: SKILL_FILE, skill: UI_SKILL_DIR, srcAbs: uiSrc, strip: true, into: bonus });
+        continue;
+      }
+      if (!dryRun) {
+        try {
+          symlinkSync(relative(rootReal, sharedUiDir), linkPath, process.platform === 'win32' ? 'junction' : 'dir');
+        } catch {
+          // Нет прав на симлинки (Windows): кладём копию SKILL.md
+          syncFile({ realDir: join(rootReal, UI_SKILL_DIR), relFile: SKILL_FILE, skill: UI_SKILL_DIR, srcAbs: uiSrc, strip: false, into: bonus });
+          continue;
+        }
+      }
+      bonus.updated.push(entry);
+    }
+  };
+
+  // Бонусный скилл openspec-ui: рядом с найденными скиллами OpenSpec, без симлинков
+  const bonus = { updated: [], unchanged: [] };
+  const uiSrc = resolve(bundleDir, 'skills', UI_SKILL_DIR, SKILL_FILE);
+  if (isFile(uiSrc)) {
+    for (const kind of ['global', 'project']) {
+      if (!detectedByScope[kind]) continue;
+      const withSkills = [...rootStats.values()].filter((r) => r.scopeKind === kind && r.detected);
+      const sharedAbs =
+        kind === 'global'
+          ? resolve(expandHome(meta.globalSharedSkillsDir || '~/.agents/skills', homeDir))
+          : resolve(targetDir, meta.sharedSkillsDir || '.agents/skills');
+      const shared = withSkills.find((r) => r.absDir === sharedAbs);
+      const targets = shared ? [shared] : withSkills.filter((r) => !isSymlink(r.absDir));
+      const dirs = new Map();
+      for (const r of targets) {
+        const uiAbs = join(r.absDir, UI_SKILL_DIR);
+        const rootReal = realpathSync(r.absDir);
+        let realUi = null;
+        try {
+          if (existsSync(uiAbs)) realUi = realpathSync(uiAbs);
+        } catch {
+          realUi = null;
+        }
+        const realDir = realUi ?? join(rootReal, UI_SKILL_DIR);
+        dirs.set(realDir, isEveSkillDir({ root: r, rootReal, realSkillDir: realDir }));
+      }
+      for (const item of uiExisting) {
+        if (item.root.scopeKind === kind) dirs.set(item.realSkillDir, isEveSkillDir(item));
+      }
+      for (const [realDir, strip] of [...dirs].sort(([a], [b]) => (a < b ? -1 : 1))) {
+        syncFile({ realDir, relFile: SKILL_FILE, skill: UI_SKILL_DIR, srcAbs: uiSrc, strip, into: bonus });
+      }
+
+      // Общий корень не виден агентам с собственным каталогом (.claude/skills и т.п.): добавляем туда openspec-ui
+      if (shared) linkUiIntoToolRoots({ shared, withSkills });
+    }
   }
 
+  // Маркерные блоки
+  const markers = { updated: [], unchanged: [] };
+  for (const { rel, abs, tpl } of markerFiles) {
+    const current = readFileSync(abs, 'utf8');
+    const patched = replaceBetweenMarkers(current, readFileSync(tpl, 'utf8'));
+    if (patched === null) continue;
+    if (normalizeLf(current) === normalizeLf(patched)) {
+      markers.unchanged.push(rel);
+    } else {
+      if (!dryRun) writeFileSync(abs, normalizeLf(patched), 'utf8');
+      markers.updated.push(rel);
+    }
+  }
+
+  // Схемы проекта и языковой контекст config.yaml (не зависят от наличия проектных скиллов)
+  const schemas = { updated: [], unchanged: [], skippedBecausePreset: false };
+  let configUpdated = false;
+  let configUnchanged = false;
+  if (includeProject && config) {
+    const bundleSchemasDir = resolve(bundleDir, 'schemas');
+    const localSpecDriven = join(targetDir, 'openspec', 'schemas', 'spec-driven');
+    if (config.preset !== undefined && config.preset !== null && !existsSync(localSpecDriven)) {
+      schemas.skippedBecausePreset = true;
+    } else if (isDir(bundleSchemasDir)) {
+      for (const rel of listFilesRecursive(bundleSchemasDir)) {
+        const destRel = posix.join('openspec/schemas', rel);
+        const destAbs = join(targetDir, destRel);
+        const content = normalizeLf(readFileSync(join(bundleSchemasDir, rel), 'utf8'));
+        if (isFile(destAbs) && normalizeLf(readFileSync(destAbs, 'utf8')) === content) {
+          schemas.unchanged.push(destRel);
+        } else {
+          if (!dryRun) {
+            mkdirSync(dirname(destAbs), { recursive: true });
+            writeFileSync(destAbs, content, 'utf8');
+          }
+          schemas.updated.push(destRel);
+        }
+      }
+    }
+
+    const hasRussian = config.parseError
+      ? RU_CONTEXT_RE.test(config.text)
+      : config.context !== undefined && RU_CONTEXT_RE.test(config.context);
+    if (hasRussian) {
+      configUnchanged = true;
+    } else if (/^context\s*:/m.test(config.text)) {
+      warnings.push(
+        `Предупреждение: в ${config.rel} уже задан context без указания русского языка; добавьте «Language: Russian» вручную.`,
+      );
+    } else {
+      if (!dryRun) writeFileSync(config.abs, insertRussianContext(config.text), 'utf8');
+      configUpdated = true;
+    }
+  }
+
+  // Legacy v1: только предупреждения
+  const scanProject = includeProject && targetExists;
+  const legacy =
+    scanProject || includeGlobal
+      ? detectLegacyV1Artifacts(scanProject ? targetDir : null, meta, includeGlobal ? { homeDir } : {})
+      : [];
+  for (const l of legacy) {
+    if (l.retired) {
+      warnings.push(
+        `Предупреждение: каталог ${l.dirs.join(', ')} относится к выведенному из поддержки инструменту «${l.name}»${l.successorName ? ` (преемник: ${l.successorName})` : ''}. Файлы не изменены; перейдите на ${l.successorName ?? 'поддерживаемый инструмент'}.`,
+      );
+    } else {
+      warnings.push(
+        `Предупреждение: найдены legacy-артефакты OpenSpec v1 (команды /opsx) в ${l.dirs.join(', ')} (файлов: ${l.files.length}). Выполните «openspec update» для миграции на v2; файлы не изменены.`,
+      );
+    }
+  }
+
+  const markersCount = markers.updated.length + markers.unchanged.length;
+  if (skillsDetected === 0 && !config && markersCount === 0) {
+    return {
+      ...fail('Не обнаружено установленных артефактов OpenSpec в выбранной области. Сначала выполните «openspec init».'),
+      legacy,
+      unsupportedTools: legacy,
+    };
+  }
+
+  const totalUpdated = skills.updated.length + markers.updated.length;
+  const totalUnchanged = skills.unchanged.length + markers.unchanged.length;
+  const allUpToDate =
+    totalUpdated === 0 &&
+    schemas.updated.length === 0 &&
+    bonus.updated.length === 0 &&
+    !configUpdated;
+
+  if (!dryRun && (skills.updated.length + skills.unchanged.length + bonus.updated.length + bonus.unchanged.length) > 0) {
+    const prev = readRuState(homeDir);
+    writeRuState(homeDir, {
+      ...prev,
+      bundleVersion: bundleTag,
+      openspecVersion: expectedVersion,
+      files: { ...prev.files, ...stateFiles },
+    });
+  }
+
+  const effectiveScope = includeGlobal && includeProject ? 'all' : includeGlobal ? 'global' : 'project';
+  const act = dryRun ? 'будет обновлено' : 'обновлено';
+  const reportLines = [header, `Область применения: ${effectiveScope}${scope === effectiveScope ? '' : ` (запрошено: ${scope})`}`, ...warnings];
+  const activeRoots = [...rootStats.values()].filter((r) => r.detected);
+  if (activeRoots.length > 0) {
+    reportLines.push('Обработанные корни скиллов:');
+    for (const r of activeRoots) {
+      reportLines.push(
+        `  - [${r.scopeKind}] ${r.label} (инструментов: ${r.toolIds.length}): ${act} ${r.updated}, уже актуально ${r.unchanged}`,
+      );
+    }
+  }
+  if (schemas.skippedBecausePreset) {
+    reportLines.push('  - Схемы OpenSpec: пропущены (в config.yaml задан preset без локальной схемы spec-driven)');
+  } else if (schemas.updated.length > 0 || schemas.unchanged.length > 0) {
+    const cfgStatus = configUpdated ? `, config.yaml: ${act}` : configUnchanged ? ', config.yaml: уже настроен' : '';
+    reportLines.push(
+      `  - Схемы OpenSpec (openspec/schemas): ${act} ${schemas.updated.length}, уже актуально ${schemas.unchanged.length}${cfgStatus}`,
+    );
+  } else if (configUpdated) {
+    reportLines.push(`  - config.yaml: ${act} (языковой контекст)`);
+  }
+  if (markersCount > 0) {
+    reportLines.push(`  - Маркерные блоки (AGENTS.md/CLAUDE.md): ${act} ${markers.updated.length}, уже актуально ${markers.unchanged.length}`);
+  }
   if (bonus.updated.length > 0 || bonus.unchanged.length > 0) {
-    const actionLabel = dryRun ? 'будет обновлено' : 'обновлено';
-    reportLines.push(
-      `  - Скилл и команда веб-панели (openspec-ui, ui): ${actionLabel} ${bonus.updated.length}, уже актуально ${bonus.unchanged.length}`,
-    );
+    reportLines.push(`  - Скилл веб-панели (openspec-ui): ${act} ${bonus.updated.length}, уже актуально ${bonus.unchanged.length}`);
   }
-
   if (allUpToDate) {
     const msg = `Все артефакты OpenSpec уже актуальны (проверено файлов: ${totalUnchanged}).`;
     messages.push(msg);
     reportLines.push(msg);
-  } else if (hasSupportedArtifacts) {
+  } else {
     const msg = dryRun
       ? `Итого (dry-run): было бы обновлено файлов: ${totalUpdated}, уже актуально: ${totalUnchanged}. Файлы на диске не изменены.`
       : `Итого: обновлено файлов: ${totalUpdated}, уже актуально: ${totalUnchanged}.`;
@@ -890,16 +1105,16 @@ export function applyRuPatch(projectDir, options = {}) {
   return {
     ok: true,
     exitCode: 0,
-    projectDir: targetDir,
-    dryRun,
-    bundleVersion: bundleTag,
-    openspecVersion: expectedVersion,
-    installedOpenspecVersion: installedVersion,
-    versionMismatch,
-    detectedTools,
+    ...emptyResult(),
+    effectiveScope,
+    roots: activeRoots.map(({ scopeKind, label, absDir, toolIds, updated, unchanged }) => ({ scopeKind, label, absDir, toolIds, updated, unchanged })),
+    skills,
     markers,
+    schemas,
+    configUpdated,
     bonus,
-    unsupportedTools,
+    legacy,
+    unsupportedTools: legacy,
     totalUpdated,
     totalUnchanged,
     allUpToDate,
