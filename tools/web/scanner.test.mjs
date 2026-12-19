@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -136,6 +137,104 @@ test('1.1 scanner: читает пустой черновик с .openspec.yaml,
     assert.equal(archived.done, 1);
     assert.equal(archived.total, 1);
     assert.equal(archived.pct, 100);
+  });
+});
+
+test('1.1 scanner: строит артефакты по пользовательской схеме и сохраняет изменение с повреждённой схемой', () => {
+  withTempDir((dir) => {
+    mkdirSync(resolve(dir, 'openspec/changes/custom-change'), { recursive: true });
+    mkdirSync(resolve(dir, 'openspec/changes/broken-change'), { recursive: true });
+    writeFixture(
+      dir,
+      'openspec/schemas/custom/schema.yaml',
+      'name: custom\nartifacts:\n  - id: brief\n    generates: brief.md\n    description: Краткое описание\n    requires: []\n  - id: build\n    generates: build.md\n    description: Сборка\n    requires: [brief]\n',
+    );
+    writeFixture(dir, 'openspec/schemas/broken/schema.yaml', 'name: broken\nartifacts: []\n');
+    writeFixture(dir, 'openspec/changes/custom-change/.openspec.yaml', 'schema: custom\n');
+    writeFixture(dir, 'openspec/changes/custom-change/brief.md', '# Краткое описание\n');
+    writeFixture(dir, 'openspec/changes/broken-change/.openspec.yaml', 'schema: broken\n');
+    writeFixture(dir, 'openspec/changes/broken-change/proposal.md', '# Доступный документ\n');
+
+    const state = scanOpenspecProject(dir);
+    const custom = state.changes.find((c) => c.id === 'custom-change');
+    assert.deepEqual(custom.artifacts.map((a) => [a.id, a.state]), [
+      ['brief', 'complete'],
+      ['build', 'ready'],
+    ]);
+    assert.deepEqual(custom.artifacts[1].deps, ['brief']);
+    assert.equal(custom.schemaError, null);
+
+    const broken = state.changes.find((c) => c.id === 'broken-change');
+    assert.match(broken.schemaError, /artifacts/);
+    assert.deepEqual(broken.artifacts.map((a) => a.id), ['proposal']);
+    assert.equal(state.schemas.find((s) => s.id === 'broken').valid, false);
+  });
+});
+
+test('1.2 scanner: возвращает ревизию исходных байтов, структуру задач, даты и следующие действия', () => {
+  withTempDir((dir) => {
+    const emptyTasks = Buffer.from('## 1. Пусто\r\n\r\nТекст без чекбоксов.\r\n', 'utf8');
+    const doneTasks = Buffer.from('## 1. Работа\r\n\r\n- [x] 1.1 Готово\r\n- [X] 1.2 Тоже готово\r\n', 'utf8');
+    writeFixture(dir, 'openspec/changes/empty/.openspec.yaml', 'schema: spec-driven\ncreated: 2026-12-01\n');
+    writeFixture(dir, 'openspec/changes/empty/proposal.md', '# Предложение\n');
+    writeFixture(dir, 'openspec/changes/empty/tasks.md', emptyTasks);
+    writeFixture(dir, 'openspec/changes/finished/.openspec.yaml', 'schema: spec-driven\ncreated: 2026-12-02\n');
+    writeFixture(dir, 'openspec/changes/finished/proposal.md', '# Предложение\n');
+    writeFixture(dir, 'openspec/changes/finished/design.md', '# Дизайн\n');
+    writeFixture(dir, 'openspec/changes/finished/specs/demo/spec.md', '## ADDED Requirements\n');
+    writeFixture(dir, 'openspec/changes/finished/tasks.md', doneTasks);
+
+    const state = scanOpenspecProject(dir);
+    const empty = state.changes.find((c) => c.id === 'empty');
+    assert.equal(empty.status, 'todo');
+    assert.equal(empty.pct, 0);
+    assert.equal(empty.created, '2026-12-01');
+    assert.ok(!Number.isNaN(Date.parse(empty.updatedAt)));
+    assert.equal(empty.tasksRevision, createHash('sha256').update(emptyTasks).digest('hex'));
+    assert.deepEqual(empty.taskGroups.map((group) => group.items), [[]]);
+    assert.equal(empty.nextAction.key, 'apply');
+
+    const finished = state.changes.find((c) => c.id === 'finished');
+    assert.equal(finished.status, 'done');
+    assert.equal(finished.readyToArchive, true);
+    assert.equal(finished.nextAction.key, 'archive');
+    assert.match(finished.nextAction.command, /^openspec validate finished/);
+    assert.equal(finished.copyPath, 'openspec/changes/finished');
+    assert.equal(finished.tasksRevision, createHash('sha256').update(doneTasks).digest('hex'));
+    assert.deepEqual(finished.taskGroups[0].items.map((task) => [task.ref, task.num, task.done]), [
+      [2, '1.1', true],
+      [3, '1.2', true],
+    ]);
+    assert.ok(!Number.isNaN(Date.parse(state.generatedAt)));
+  });
+});
+
+test('1.1 summary: сохраняет метаданные без содержимого больших и архивных документов', () => {
+  withTempDir((dir) => {
+    const largeText = `Уникальное содержимое ${'x'.repeat(20000)}`;
+    writeFixture(dir, 'openspec/specs/nested/cap/spec.md', `# nested-cap\n\n## Purpose\n\n${largeText}\n\n## Requirements\n\n### Requirement: Первое\nТекст.\n\n#### Scenario: Сценарий\n- **WHEN** условие\n- **THEN** результат\n`);
+    writeFixture(dir, 'openspec/changes/demo/.openspec.yaml', 'schema: spec-driven\ncreated: 2026-12-01\n');
+    writeFixture(dir, 'openspec/changes/demo/proposal.md', `# Предложение\n\n${largeText}\n`);
+    writeFixture(dir, 'openspec/changes/demo/specs/nested/cap/spec.md', '## ADDED Requirements\n\n### Requirement: Новое\nТекст.\n');
+    writeFixture(dir, 'openspec/changes/demo/tasks.md', '- [x] 1.1 Готово\n- [ ] 1.2 Работа\n');
+    writeFixture(dir, 'openspec/changes/archive/2026-01-01-old/proposal.md', largeText);
+
+    const state = scanOpenspecProject(dir, { summary: true });
+    const serialized = JSON.stringify(state);
+    assert.equal(serialized.includes(largeText), false);
+    const demo = state.changes.find((change) => change.id === 'demo');
+    assert.equal(demo.status, 'progress');
+    assert.equal(demo.done, 1);
+    assert.equal(demo.total, 2);
+    assert.deepEqual(demo.files, {});
+    assert.deepEqual(demo.specFiles, [{ cap: 'nested/cap', path: 'openspec/changes/demo/specs/nested/cap/spec.md' }]);
+    assert.equal(demo.artifacts.length, 4);
+    assert.equal(state.specs[0].cap, 'nested/cap');
+    assert.equal(state.specs[0].reqCount, 1);
+    assert.equal(state.specs[0].scnCount, 1);
+    assert.equal('src' in state.specs[0], false);
+    assert.deepEqual(state.changes.find((change) => change.id === 'old').files, {});
+    assert.equal(state.schemas.some((schema) => schema.id === 'spec-driven'), true);
   });
 });
 

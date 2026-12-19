@@ -13,7 +13,25 @@
     document.documentElement.classList.toggle('dark', dark);
   })();
 </script>
-<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  const OPENSPEC_SESSION_TOKEN = '__OPENSPEC_SESSION_TOKEN__';
+  async function apiPost(path, body = {}) {
+    const response = await fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-OpenSpec-Token': OPENSPEC_SESSION_TOKEN },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(data.error || `HTTP ${response.status}`);
+      error.status = response.status;
+      error.data = data;
+      throw error;
+    }
+    return data;
+  }
+</script>
+<script src="/assets/tailwind-3.4.17.js"></script>
 <script>
   // Все цвета берутся из CSS-переменных (RGB-триплеты) — см. :root и .dark ниже
   const v = (n) => `rgb(var(--${n}) / <alpha-value>)`;
@@ -41,7 +59,7 @@
     },
   };
 </script>
-<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+<script defer src="/assets/alpine-3.14.1.min.js"></script>
 
 <style>
   /* ===== Дизайн-токены ===== */
@@ -85,13 +103,36 @@
     padding: 5px 8px; border-radius: 6px; white-space: nowrap; z-index: 40; pointer-events: none;
     box-shadow: 0 4px 14px rgb(0 0 0 / .25);
   }
+  header [data-tip]:hover::after { top: calc(100% + 6px); bottom: auto; }
+  header button[aria-label="Остановить сервер"][data-tip]:hover::after { right: 0; left: auto; transform: none; }
+
+  [data-help-topic] { position: relative; }
+  .button-help {
+    position: absolute; top: -5px; right: -5px; z-index: 3; display: grid; width: 14px; height: 14px; place-items: center;
+    border: 1px solid rgb(var(--line-strong)); border-radius: 999px; background: rgb(var(--surface)); color: rgb(var(--accent));
+    font: 700 9px/1 -apple-system, "Segoe UI", sans-serif; cursor: help; opacity: .72; box-shadow: 0 1px 3px rgb(var(--shadow) / .18);
+  }
+  .button-help:hover, .button-help:focus-visible { opacity: 1; background: rgb(var(--accent)); color: rgb(var(--surface)); }
+  .help-trigger {
+    display: inline-grid; width: 20px; height: 20px; flex: 0 0 auto; place-items: center; border: 1px solid rgb(var(--line-strong));
+    border-radius: 999px; color: rgb(var(--accent)); font: 700 11px/1 -apple-system, "Segoe UI", sans-serif; cursor: help;
+  }
+  .help-trigger:hover { background: rgb(var(--accent) / .1); }
+  .help-content kbd { border: 1px solid rgb(var(--line)); border-radius: 4px; background: rgb(var(--surface-2)); padding: 1px 4px; font-family: ui-monospace, monospace; font-size: 11px; }
+  .help-content code { border-radius: 4px; background: rgb(var(--surface-2)); padding: 1px 4px; font-family: ui-monospace, monospace; font-size: 11.5px; }
+  .help-content p, .help-content ul, .help-content ol { margin: 0 0 10px; }
+  .help-content ul, .help-content ol { padding-left: 20px; }
+  .help-content ul { list-style: disc; }
+  .help-content ol { list-style: decimal; }
+  .help-content li { margin: 4px 0; }
 </style>
 
 <style type="text/tailwindcss">
   @layer components {
     /* ---- Плашки цепочки артефактов ---- */
-    .chip { @apply flex h-6 items-center gap-1 rounded-[7px] border border-transparent px-1.5 text-[11.5px] font-medium whitespace-nowrap; }
+    .chip { @apply flex h-6 min-w-0 max-w-full items-center gap-1 rounded-[7px] border border-transparent px-1.5 text-[11.5px] font-medium whitespace-nowrap; }
     .chip > span { @apply flex shrink-0; }
+    .chip > .chip-label { @apply min-w-0 flex-1 overflow-hidden text-ellipsis; }
     .chip svg { @apply h-3 w-3 shrink-0; stroke-width: 2.6; }
     .chip-complete { @apply bg-accent/[.13] text-accent; }
     .chip-ready { @apply border-dashed border-accent/50 text-fg; }
@@ -206,8 +247,8 @@
 
     <!-- Переключатель экранов -->
     <nav class="order-2 flex w-full rounded-[10px] border border-line bg-surface-2 p-[3px] sm:order-none sm:w-auto xl:ml-2" role="tablist">
-      <template x-for="t in [{k:'board', l:'Доска изменений', n: active.length, i:'board'}, {k:'specs', l:'Спецификации', n: specs.length, i:'book'}]" :key="t.k">
-        <button type="button" role="tab" @click="view = t.k" :aria-selected="view === t.k"
+      <template x-for="t in [{k:'board', l:'Доска', n: active.length, i:'board'}, {k:'specs', l:'Спецификации', n: specs.length, i:'book'}, {k:'coverage', l:'Покрытие', n: coverageRows.length, i:'filter'}, {k:'validation', l:'Проверка', n: validationReport?.items?.length || 0, i:'check'}]" :key="t.k">
+        <button type="button" role="tab" @click="setView(t.k)" @keydown.right.prevent="cycleView(1)" @keydown.left.prevent="cycleView(-1)" :aria-selected="view === t.k"
           class="flex h-7 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-[7px] px-2 text-[13px] font-medium transition sm:flex-none sm:px-3"
           :class="view === t.k ? 'bg-surface text-fg shadow-card ring-1 ring-line' : 'text-fg-2 hover:text-fg'">
           <span class="hidden sm:inline-flex" x-html="icon(t.i)"></span>
@@ -222,19 +263,34 @@
     <div class="order-3 flex w-full items-center gap-2 xl:order-none xl:ml-auto xl:w-auto">
       <label class="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[9px] border border-line bg-surface pl-2.5 pr-1.5 text-muted transition focus-within:border-accent/50 focus-within:ring-[3px] focus-within:ring-accent/15 xl:w-[280px] xl:flex-none">
         <span x-html="icon('search')"></span>
-        <input x-ref="search" x-model="q" type="text" placeholder="Поиск изменений и спецификаций..."
+        <input x-ref="search" x-model="q" type="text" placeholder="Поиск изменений и спецификаций..." aria-label="Поиск изменений и спецификаций"
           class="min-w-0 flex-1 bg-transparent text-[13px] text-fg outline-none placeholder:text-muted">
         <button type="button" x-show="q" @click="q = ''" class="grid h-5 w-5 place-items-center rounded text-muted hover:text-fg" aria-label="Очистить" x-html="icon('x', 'h-3.5 w-3.5')"></button>
         <kbd x-show="!q" class="grid h-5 min-w-[20px] place-items-center rounded-[5px] border border-b-2 border-line bg-surface-2 px-1 font-mono text-[11px] text-muted">/</kbd>
       </label>
 
-      <button type="button" @click="showArchive = !showArchive; view = 'board'" :aria-pressed="showArchive"
+      <button type="button" @click="toggleArchive()" :aria-pressed="showArchive"
         class="inline-flex h-8 shrink-0 items-center gap-2 rounded-[9px] border px-2.5 text-[13px] font-medium transition"
         :class="showArchive ? 'border-accent/45 bg-accent/10 text-accent' : 'border-line bg-surface text-fg-2 hover:border-line-strong hover:text-fg'"
         :data-tip="showArchive ? 'Скрыть колонку «Архив»' : 'Показать колонку «Архив»'">
         <span x-html="icon('archive')"></span>
         <span class="hidden sm:inline">Архив</span>
-        <span class="tabular font-mono text-[11px] font-semibold" x-text="archived.length"></span>
+        <span class="tabular font-mono text-[11px] font-semibold" x-text="archiveTotal"></span>
+      </button>
+
+      <button type="button" data-no-help data-help-open="welcome" data-help-drawer aria-label="Открыть справку" title="Полная справка по панели"
+        class="grid h-8 w-8 shrink-0 place-items-center rounded-[9px] border border-accent/35 bg-accent/10 text-[13px] font-bold text-accent">?</button>
+
+      <button type="button" @click="showJournal = !showJournal; loadOperations()" :aria-expanded="showJournal"
+        class="inline-flex h-8 shrink-0 items-center gap-2 rounded-[9px] border border-line bg-surface px-2.5 text-[12px] text-fg-2">
+        Журнал <span class="tabular font-mono text-[11px]" x-text="operations.length"></span>
+      </button>
+
+      <button type="button" @click="loadState()" :disabled="loading"
+        class="inline-flex h-8 shrink-0 items-center gap-2 rounded-[9px] border border-line bg-surface px-2.5 text-[13px] text-fg-2 transition hover:text-fg disabled:opacity-60"
+        :data-tip="lastSync ? `Синхронизировано: ${lastSync}` : 'Обновить состояние'" aria-label="Обновить состояние">
+        <span :class="loading && 'animate-spin'" x-html="icon('refresh')"></span>
+        <span class="hidden font-mono text-[11px] lg:inline" x-text="lastSync || 'Обновить'"></span>
       </button>
 
       <button type="button" @click="toggleTheme()"
@@ -257,11 +313,33 @@
   </div>
 </header>
 
+<div x-show="routeError" x-cloak class="flex items-center justify-center gap-3 border-b border-warning/25 bg-warning/10 px-4 py-2 text-xs text-warning" role="alert">
+  <span x-text="routeError"></span>
+  <button type="button" class="underline" @click="setView(view)">Вернуться к списку</button>
+</div>
+
+<div x-show="loadError" x-cloak class="flex items-center justify-center gap-3 border-b border-danger/25 bg-danger/10 px-4 py-2 text-xs text-danger" role="alert">
+  <span x-text="`Не удалось обновить данные: ${loadError}. Показан последний доступный снимок.`"></span>
+  <button type="button" class="underline" @click="loadState()">Повторить</button>
+</div>
+
+<div x-show="needle && (searchResults.length || searchLoading)" x-cloak class="border-b border-line bg-surface px-4 py-2">
+  <div class="mb-1.5 text-[11.5px] text-muted" x-text="searchSummary"></div>
+  <div class="scroll-thin flex max-h-40 flex-col overflow-y-auto">
+    <template x-for="(result, index) in searchResults.slice(0, 20)" :key="`${result.type}-${result.id}-${result.path}-${index}`">
+      <button type="button" class="flex items-start gap-2 rounded px-2 py-1.5 text-left hover:bg-surface-2" @click="openSearchResult(result)">
+        <span class="shrink-0 font-mono text-[11px] text-accent" x-text="result.type === 'spec' ? 'SPEC' : 'CHANGE'"></span>
+        <span class="min-w-0 flex-1"><span class="block font-mono text-[11.5px]" x-text="result.id"></span><span class="block truncate text-[11px] text-muted" x-text="result.snippet"></span></span>
+      </button>
+    </template>
+  </div>
+</div>
+
 <!-- ============================ ЭКРАН 1: КАНБАН ============================ -->
 <main x-show="view === 'board'" class="px-3.5 pb-10 pt-4 md:px-5 md:pt-5">
   <div class="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
     <div>
-      <h1 class="text-[18px] font-semibold tracking-tight">Изменения</h1>
+      <div class="flex items-center gap-2"><h1 class="text-[18px] font-semibold tracking-tight">Изменения</h1><button type="button" data-no-help class="help-trigger" data-help-open="board" aria-label="Справка о доске">?</button></div>
       <div class="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12.5px] text-muted">
         <span class="font-mono">openspec/changes/</span>
         <span>·</span>
@@ -276,7 +354,37 @@
     </div>
   </div>
 
-  <div class="scroll-thin grid snap-x snap-mandatory auto-cols-[86%] grid-flow-col items-start gap-3.5 overflow-x-auto pb-2 sm:snap-none sm:auto-cols-[minmax(272px,1fr)]">
+  <div class="mb-3 flex flex-wrap items-center gap-2 text-[12px]">
+    <select x-model="schemaFilter" aria-label="Фильтр по схеме" class="h-8 rounded-lg border border-line bg-surface px-2 text-fg-2">
+      <option value="all">Все схемы</option>
+      <template x-for="schema in schemas" :key="schema.id"><option :value="schema.id" x-text="schema.id"></option></template>
+    </select>
+    <select x-model="tasksFilter" aria-label="Фильтр по задачам" class="h-8 rounded-lg border border-line bg-surface px-2 text-fg-2">
+      <option value="all">С задачами и без</option><option value="with">Есть tasks.md</option><option value="without">Нет tasks.md</option>
+    </select>
+    <select x-model="readyFilter" aria-label="Готовность к архивации" class="h-8 rounded-lg border border-line bg-surface px-2 text-fg-2">
+      <option value="all">Любая готовность</option><option value="ready">Готово к архивации</option><option value="not-ready">Не готово к архивации</option>
+    </select>
+    <select x-model="sortBy" aria-label="Сортировка изменений" class="h-8 rounded-lg border border-line bg-surface px-2 text-fg-2">
+      <option value="updated">По последнему изменению</option><option value="created">По дате создания</option><option value="name">По имени</option><option value="progress">По прогрессу</option>
+    </select>
+    <button type="button" class="h-8 rounded-lg border border-line bg-surface px-2.5 text-fg-2" @click="layout = layout === 'board' ? 'list' : 'board'" x-text="layout === 'board' ? 'Компактный список' : 'Канбан'"></button>
+    <label class="inline-flex items-center gap-1.5 text-muted"><input type="checkbox" x-model="hideEmpty" class="accent-[rgb(var(--accent))]"> Скрыть пустые</label>
+    <button type="button" data-no-help class="help-trigger" data-help-open="filters" aria-label="Справка о фильтрах">?</button>
+    <span class="ml-auto tabular text-muted" x-text="`Показано: ${filteredChanges.length}`"></span>
+  </div>
+
+  <div x-show="loaded && !active.length && !showArchive" x-cloak class="empty rounded-2xl border border-line bg-surface">
+    <div class="empty-ico" x-html="icon('board', 'h-5 w-5')"></div>
+    <h3>Создайте первое изменение</h3>
+    <p>Начните с имени в kebab-case или выполните команду в терминале: <code class="inline-code">openspec new change my-change</code></p>
+    <div class="mt-4 flex flex-wrap justify-center gap-2">
+      <button type="button" class="rounded-lg bg-accent px-3 py-2 text-[12.5px] font-medium text-white" @click="openCreateDialog()">Создать изменение</button>
+      <button type="button" class="rounded-lg border border-line px-3 py-2 text-[12.5px] text-fg-2" @click="copyText('openspec new change my-change')">Копировать команду</button>
+    </div>
+  </div>
+
+  <div x-show="(active.length || showArchive) && layout === 'board'" class="scroll-thin grid snap-x snap-mandatory auto-cols-[86%] grid-flow-col items-start gap-3.5 overflow-x-auto pb-2 sm:snap-none sm:auto-cols-[minmax(272px,1fr)]">
     <template x-for="col in visibleCols" :key="col.key">
       <section class="flex snap-start flex-col rounded-2xl border border-t-2 border-line bg-col md:min-h-[calc(100vh-196px)]"
         :style="{ borderTopColor: `rgb(var(--${col.key}))` }">
@@ -291,8 +399,8 @@
 
         <div class="flex flex-col gap-2.5 p-2.5">
           <template x-for="c in colItems(col.key)" :key="c.id">
-            <article tabindex="0" role="button" @click="openChange(c.id)" @keydown.enter="openChange(c.id)"
-              class="group cursor-pointer rounded-xl border border-line bg-surface p-[13px] pb-3 shadow-card outline-none transition hover:-translate-y-px hover:border-line-strong hover:shadow-lift focus-visible:ring-2 focus-visible:ring-accent"
+            <article tabindex="0" role="button" data-help-topic="change-card" @click="openChange(c.id)" @keydown.enter="openChange(c.id)" @keydown.space.prevent="openChange(c.id)"
+              class="group min-w-0 cursor-pointer rounded-xl border border-line bg-surface p-[13px] pb-3 shadow-card outline-none transition hover:-translate-y-px hover:border-line-strong hover:shadow-lift focus-visible:ring-2 focus-visible:ring-accent"
               :class="c.status === 'archive' && 'opacity-80 hover:opacity-100'">
               <div class="flex items-center justify-between gap-2">
                 <span class="truncate font-mono text-[13px] font-semibold" x-text="c.id"></span>
@@ -308,7 +416,7 @@
 
               <div class="flex flex-wrap gap-1">
                 <template x-for="a in c.arts" :key="a.key">
-                  <span class="chip" :class="'chip-' + a.state" :data-tip="a.tip">
+                  <span class="chip" :class="'chip-' + a.state" :data-tip="a.tip" :title="a.label">
                     <span x-show="a.state !== 'ready'" x-html="icon(a.state === 'complete' ? 'check' : 'lock')"></span>
                     <span class="chip-label" x-text="a.label"></span>
                     <span x-show="a.state === 'ready'" class="next">след.</span>
@@ -336,13 +444,31 @@
       </section>
     </template>
   </div>
-</main>
 
-<!-- ============================ ЭКРАН 3: СПЕЦИФИКАЦИИ ============================ -->
+  <div x-show="(active.length || showArchive) && layout === 'list'" x-cloak class="overflow-hidden rounded-xl border border-line bg-surface">
+    <template x-for="c in filteredChanges" :key="c.id">
+      <button type="button" class="flex w-full items-center gap-3 border-b border-line px-3 py-2.5 text-left last:border-b-0 hover:bg-surface-2" @click="openChange(c.id)">
+        <span class="h-2 w-2 shrink-0 rounded-full" :style="{ background: `rgb(var(--${c.status}))` }"></span>
+        <span class="min-w-0 flex-1 truncate font-mono text-[12.5px] font-medium" x-text="c.id"></span>
+        <span class="hidden font-mono text-[11px] text-muted sm:inline" x-text="c.schema"></span>
+        <span class="w-20 text-right text-[11.5px] text-fg-2" x-text="colTitle(c.status)"></span>
+        <span class="tabular w-16 text-right font-mono text-[11.5px]" x-text="c.total ? `${c.done}/${c.total} · ${c.pct}%` : '—'"></span>
+      </button>
+    </template>
+    <div x-show="!filteredChanges.length" class="px-4 py-8 text-center text-[12.5px] text-muted">Ничего не найдено</div>
+  </div>
+  <div x-show="showArchive && (archiveCursor || archiveLoading)" class="mt-3 text-center">
+    <button type="button" x-show="archiveCursor" :disabled="archiveLoading" class="rounded-lg border border-line bg-surface px-3 py-2 text-[12px] text-fg-2 disabled:opacity-50" @click="loadArchive()">
+      <span x-text="archiveLoading ? 'Загрузка…' : `Загрузить ещё (${archived.length}/${archiveTotal})`"></span>
+    </button>
+    <span x-show="archiveLoading && !archiveCursor" class="text-[12px] text-muted">Загрузка архива…</span>
+  </div>
+</main>
 <main x-show="view === 'specs'" x-cloak class="grid md:min-h-[calc(100vh-56px)] md:grid-cols-[300px_1fr]">
   <aside class="scroll-thin border-b border-line bg-col p-3 md:sticky md:top-14 md:h-[calc(100vh-56px)] md:overflow-y-auto md:border-b-0 md:border-r">
     <div class="mb-2.5 flex items-center justify-between px-1.5 pt-1">
       <h2 class="text-[13px] font-semibold">Спецификации проекта <span class="tabular font-normal text-muted" x-text="`(${specs.length})`"></span></h2>
+      <button type="button" data-no-help class="help-trigger" data-help-open="specs" aria-label="Справка о спецификациях">?</button>
     </div>
     <label class="mb-2.5 flex h-8 items-center gap-2 rounded-lg border border-line bg-surface px-2.5 text-muted focus-within:border-accent/50">
       <span x-html="icon('filter', 'h-3.5 w-3.5')"></span>
@@ -350,7 +476,7 @@
     </label>
     <div class="scroll-thin flex gap-1.5 overflow-x-auto md:block">
       <template x-for="s in filteredSpecs" :key="s.cap">
-        <button type="button" @click="activeSpec = s.cap; window.scrollTo({ top: 0 })"
+        <button type="button" @click="openSpec(s.cap)"
           class="relative block shrink-0 rounded-lg border px-2.5 py-2 text-left transition md:mb-0.5 md:w-full"
           :class="activeSpec === s.cap ? 'border-line bg-surface shadow-card' : 'border-line md:border-transparent hover:bg-surface-2'">
           <span x-show="activeSpec === s.cap" class="absolute -left-3 bottom-2 top-2 hidden w-[3px] rounded-r bg-accent md:block"></span>
@@ -378,7 +504,7 @@
           </div>
           <nav class="mt-4 flex flex-wrap gap-1.5 border-t border-line pt-3.5" aria-label="Оглавление">
             <template x-for="(r, i) in spec.reqs" :key="i">
-              <a :href="`#r-${i + 1}`" @click.prevent="document.getElementById(`r-${i + 1}`).scrollIntoView({ behavior: 'smooth' })"
+              <a :href="specRoute(spec.cap, `R${i + 1}`)" @click.prevent="goRequirement(i + 1)"
                 class="inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1 text-[12px] text-fg-2 transition hover:border-accent/45 hover:text-fg">
                 <span class="font-mono text-[10.5px] font-bold text-accent" x-text="`R${i + 1}`"></span>
                 <span class="max-w-[260px] truncate" x-text="r"></span>
@@ -386,17 +512,97 @@
             </template>
           </nav>
         </div>
+        <div x-show="specLoading === spec.cap && !spec.loaded" class="empty"><p>Загрузка спецификации…</p></div>
+        <div x-show="specErrorCap === spec.cap && specError" class="empty" role="alert">
+          <p x-text="`Не удалось загрузить документ: ${specError}`"></p>
+          <button type="button" class="mt-3 rounded-lg border border-line px-3 py-2" @click="loadSpecDetails(spec.cap, true)">Повторить</button>
+        </div>
         <div x-html="spec.html"></div>
       </div>
     </template>
+    <template x-if="loaded && !spec">
+      <div class="empty mx-auto max-w-[720px] rounded-2xl border border-line bg-surface">
+        <div class="empty-ico" x-html="icon('book', 'h-5 w-5')"></div>
+        <h3>Спецификации пока не созданы</h3>
+        <p x-text="routeError || 'Создайте изменение и добавьте требования через процесс планирования.'"></p>
+        <button type="button" class="mt-4 rounded-lg border border-line px-3 py-2 text-[12.5px] text-fg-2" @click="copyText('openspec new change add-capability')">Копировать команду создания</button>
+      </div>
+    </template>
   </article>
+</main>
+
+<main x-show="view === 'coverage'" x-cloak class="px-4 py-5 md:px-8">
+  <div class="mx-auto max-w-6xl">
+    <div class="mb-4 flex flex-wrap items-center gap-3">
+      <div><div class="flex items-center gap-2"><h1 class="text-[18px] font-semibold">Покрытие спецификаций</h1><button type="button" data-no-help class="help-trigger" data-help-open="coverage" aria-label="Справка о покрытии">?</button></div><p class="text-[12px] text-muted">Активные дельты и пересечения требований</p></div>
+      <select x-model="coverageChangeFilter" class="ml-auto h-8 rounded-lg border border-line bg-surface px-2 text-[12px]"><option value="all">Все изменения</option><template x-for="change in active" :key="change.id"><option :value="change.id" x-text="change.id"></option></template></select>
+      <select x-model="coverageOperationFilter" class="h-8 rounded-lg border border-line bg-surface px-2 text-[12px]"><option value="all">Все операции</option><option>ADDED</option><option>MODIFIED</option><option>REMOVED</option><option>RENAMED</option><option>UNKNOWN</option></select>
+    </div>
+    <div class="space-y-3">
+      <template x-for="row in filteredCoverageRows" :key="row.cap">
+        <details class="rounded-xl border border-line bg-surface p-3.5" :open="row.conflicts.length > 0">
+          <summary class="cursor-pointer">
+            <span class="font-mono text-[13px] font-semibold" x-text="row.cap"></span>
+            <span class="ml-2 text-[11px] text-muted" x-text="row.hasMain ? `${row.reqCount} требований` : 'Новая возможность'"></span>
+            <span x-show="row.conflicts.length" class="ml-2 rounded-full bg-warning/10 px-2 py-0.5 text-[10.5px] text-warning" x-text="`${row.conflicts.length} пересечений`"></span>
+          </summary>
+          <div class="mt-3 flex flex-wrap gap-2">
+            <button x-show="row.hasMain" type="button" class="rounded-lg border border-line px-2.5 py-1.5 text-[11px] text-accent" @click="openSpec(row.cap)">Основная спецификация</button>
+            <template x-for="change in row.changes" :key="change.id"><button type="button" class="rounded-lg border border-line px-2.5 py-1.5 font-mono text-[11px]" @click="openCoverageChange(change.id)" x-text="change.id"></button></template>
+          </div>
+          <div x-show="row.conflicts.length" class="mt-3 rounded-lg bg-warning/10 p-2.5">
+            <template x-for="conflict in row.conflicts" :key="`${conflict.title}-${conflict.changes.join('-')}`"><div class="text-[11.5px] text-warning"><b x-text="conflict.title"></b>: <span x-text="conflict.changes.join(', ')"></span></div></template>
+          </div>
+          <div class="mt-3 space-y-2">
+            <template x-for="change in row.changes" :key="`${change.id}-ops`">
+              <div class="rounded-lg border border-line bg-surface-2 p-2.5"><div class="mb-1 font-mono text-[11px] text-muted" x-text="change.path"></div><template x-for="(entry, index) in change.operations" :key="`${entry.operation}-${entry.title}-${index}`"><div class="text-[12px]"><span class="mr-2 inline-block w-20 font-mono text-[10px] text-accent" x-text="entry.operation"></span><span x-text="entry.title"></span><span x-show="entry.to" class="text-muted"> → <span x-text="entry.to"></span></span></div></template></div>
+            </template>
+          </div>
+        </details>
+      </template>
+      <div x-show="!filteredCoverageRows.length && !coverageLoading" class="empty"><p>Нет покрытия в выбранном фильтре.</p></div>
+    </div>
+  </div>
+</main>
+
+<main x-show="view === 'validation'" x-cloak class="px-4 py-5 md:px-8">
+  <div class="mx-auto max-w-5xl">
+    <div class="mb-4 flex flex-wrap items-center gap-3">
+      <div><div class="flex items-center gap-2"><h1 class="text-[18px] font-semibold">Центр проверки</h1><button type="button" data-no-help class="help-trigger" data-help-open="validation" aria-label="Справка о проверке">?</button></div><div class="text-[12px] text-muted" x-text="validationCheckedAt ? `Обновлено: ${validationCheckedAt}` : 'Проверка ещё не запускалась'"></div></div>
+      <span x-show="validationStale" class="rounded-full bg-warning/10 px-2 py-1 text-[11px] text-warning">Отчёт устарел</span>
+      <select x-model="validationFilter" class="ml-auto h-8 rounded-lg border border-line bg-surface px-2 text-[12px]">
+        <option value="all">Все элементы</option><option value="errors">С ошибками</option><option value="warnings">С предупреждениями</option>
+      </select>
+      <button type="button" :disabled="operationBusy" class="rounded-lg bg-accent px-3 py-2 text-[12px] text-white disabled:opacity-50" @click="runValidationAll()" x-text="operationBusy ? 'Проверка…' : 'Проверить всё'"></button>
+    </div>
+    <div x-show="validationReport" class="mb-4 rounded-xl border border-line bg-surface p-3 text-[12px] text-fg-2">
+      <span x-text="`Элементов: ${validationReport.summary?.totals?.items || validationReport.items.length} · Ошибок: ${validationReport.summary?.totals?.failed || 0}`"></span>
+    </div>
+    <div class="space-y-3">
+      <template x-for="item in filteredValidationItems" :key="`${item.type}-${item.id}`">
+        <section class="rounded-xl border border-line bg-surface p-3.5">
+          <div class="flex items-center gap-2"><span class="font-mono text-[12px] font-semibold" x-text="item.id"></span><span class="text-[11px] text-muted" x-text="item.type"></span><span class="ml-auto text-[11px]" :class="item.valid ? 'text-success' : 'text-danger'" x-text="item.valid ? 'valid' : 'invalid'"></span><span class="font-mono text-[10.5px] text-muted" x-text="`${item.durationMs || 0} ms`"></span></div>
+          <div class="mt-2 space-y-1.5">
+            <template x-for="(issue, index) in item.issues" :key="`${issue.path}-${index}`">
+              <button type="button" class="block w-full rounded-lg border border-line bg-surface-2 px-2.5 py-2 text-left" @click="openValidationIssue(item, issue)">
+                <span class="mr-2 font-mono text-[10px]" :class="issue.level === 'ERROR' ? 'text-danger' : 'text-warning'" x-text="issue.level"></span>
+                <span class="text-[12px]" x-text="issue.message"></span><span class="ml-2 font-mono text-[10.5px] text-muted" x-text="issue.path"></span>
+              </button>
+            </template>
+          </div>
+        </section>
+      </template>
+      <div x-show="validationReport && !filteredValidationItems.length" class="empty"><p>Нет элементов в выбранном фильтре.</p></div>
+      <div x-show="!validationReport" class="empty"><p>Запустите проверку, чтобы получить отчёт OpenSpec CLI.</p></div>
+    </div>
+  </div>
 </main>
 
 <!-- ============================ ЭКРАН 2: МОДАЛКА ИЗМЕНЕНИЯ ============================ -->
 <div x-show="open" x-cloak x-transition.opacity.duration.150ms
   class="fixed inset-0 z-50 grid place-items-center bg-black/55 backdrop-blur-[3px] sm:p-6" @click.self="close()">
   <template x-if="cur">
-    <div role="dialog" aria-modal="true" :aria-label="cur.id"
+    <div role="dialog" aria-modal="true" :aria-label="cur.id" x-ref="dialog" @keydown.tab="trapFocus($event)"
       class="flex h-full w-full flex-col overflow-hidden bg-surface shadow-dialog sm:h-[min(88vh,920px)] sm:max-w-[1120px] sm:rounded-2xl sm:border sm:border-line">
 
       <div class="border-b border-line px-4 pt-4 sm:px-6">
@@ -406,7 +612,7 @@
             :style="{ color: `rgb(var(--${cur.status}))`, background: `rgb(var(--${cur.status}) / .12)`, borderColor: `rgb(var(--${cur.status}) / .35)` }">
             <span class="h-1.5 w-1.5 rounded-full bg-current"></span><span x-text="colTitle(cur.status)"></span>
           </span>
-          <span class="inline-flex h-[22px] items-center rounded-full border border-line px-2 font-mono text-[11.5px] text-fg-2" data-tip="Схема артефактов">spec-driven</span>
+          <span class="inline-flex h-[22px] items-center rounded-full border border-line px-2 font-mono text-[11.5px] text-fg-2" data-tip="Схема артефактов" x-text="cur.schema"></span>
           <span x-show="cur.total" class="tabular inline-flex h-[22px] items-center gap-1.5 rounded-full border border-line px-2 text-[11.5px] text-fg-2">
             <span x-html="icon('check', 'h-3 w-3')"></span><span x-text="`${cur.done}/${cur.total} задач`"></span>
           </span>
@@ -420,7 +626,7 @@
         <div class="scroll-thin -mx-1 mt-3.5 flex items-stretch overflow-x-auto" role="tablist">
           <template x-for="(a, i) in cur.arts" :key="a.key">
             <div class="flex shrink-0 items-stretch">
-              <button type="button" role="tab" :aria-selected="tab === a.key" @click="setTab(a.key)" :data-tip="a.tip"
+              <button type="button" role="tab" :aria-selected="tab === a.key" :tabindex="tab === a.key ? 0 : -1" :data-art-tab="i" @click="setTab(a.key)" @keydown.right.prevent="moveTab(i, 1)" @keydown.left.prevent="moveTab(i, -1)" @keydown.home.prevent="moveTab(i, -i)" @keydown.end.prevent="moveTab(i, cur.arts.length - 1 - i)" :data-tip="a.tip"
                 class="flex items-center gap-2.5 whitespace-nowrap border-b-2 px-2.5 pb-3 pt-2 transition"
                 :class="tab === a.key ? 'border-accent text-fg' : 'border-transparent text-fg-2 hover:text-fg'">
                 <span class="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full font-mono text-[11px] font-bold"
@@ -441,6 +647,44 @@
       </div>
 
       <div x-ref="dlgBody" class="scroll-thin flex-1 overflow-y-auto px-4 pb-10 pt-5 sm:px-7 sm:pt-6">
+        <div class="mb-5 max-w-[860px] rounded-xl border border-accent/25 bg-accent/[.06] p-3.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[11px] font-semibold uppercase tracking-wide text-accent">Следующее действие</span>
+            <button type="button" data-no-help class="help-trigger" data-help-open="next-action" aria-label="Справка о следующем действии">?</button>
+            <span class="text-[13px] font-medium" x-text="cur.nextAction?.label || 'Архивное изменение'"></span>
+            <span class="ml-auto font-mono text-[11px] text-muted" x-text="cur.created || ''"></span>
+          </div>
+          <div class="mt-1.5 break-all font-mono text-[11.5px] text-muted" x-text="cur.dirPath"></div>
+          <div class="mt-2.5 flex flex-wrap gap-2">
+            <button type="button" class="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11.5px] text-fg-2" @click="copyText(cur.copyPath)">Копировать путь</button>
+            <button type="button" x-show="cur.nextAction?.command" class="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11.5px] text-fg-2" @click="copyText(cur.nextAction.command)">Копировать команду</button>
+            <button type="button" x-show="!cur.archived" :disabled="operationBusy" class="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11.5px] text-fg-2 disabled:opacity-50" @click="runChangeOperation('validate', cur.id)">Проверить</button>
+            <button type="button" x-show="cur.readyToArchive" :disabled="operationBusy" class="rounded-lg border border-accent/40 bg-accent/10 px-2.5 py-1.5 text-[11.5px] text-accent disabled:opacity-50" @click="previewArchive(cur.id)">Предпросмотр</button>
+            <button type="button" x-show="cur.readyToArchive" :disabled="operationBusy" class="rounded-lg border border-success/40 bg-success/10 px-2.5 py-1.5 text-[11.5px] text-success disabled:opacity-50" @click="runChangeOperation('archive', cur.id)">Архивировать</button>
+          </div>
+          <div x-show="validationResults[cur.id]" class="mt-3 rounded-lg border border-line bg-surface p-2.5 text-[11.5px]">
+            <div :class="validationResults[cur.id]?.ok ? 'text-success' : 'text-danger'" x-text="validationResults[cur.id]?.ok ? 'Проверка пройдена' : 'Проверка нашла ошибки'"></div>
+            <pre class="scroll-thin mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap font-mono text-[10.5px] text-muted" x-text="validationResults[cur.id]?.stdout || validationResults[cur.id]?.stderr"></pre>
+          </div>
+        </div>
+        <div x-show="archivePreview && archivePreview.change === cur.id" class="mb-5 max-w-[860px] rounded-xl border border-line bg-surface-2 p-3.5">
+          <div class="flex items-center gap-2"><h3 class="text-[13px] font-semibold">Предпросмотр архивации</h3><button type="button" data-no-help class="help-trigger" data-help-open="preview" aria-label="Справка о предпросмотре">?</button><span x-show="previewStale" class="rounded-full bg-warning/10 px-2 py-0.5 text-[10px] text-warning">Устарел</span><span class="ml-auto text-[11px]" :class="archivePreview.ok ? 'text-success' : 'text-danger'" x-text="archivePreview.ok ? 'Готов' : 'Ошибка'"></span></div>
+          <div x-show="archivePreview.preview">
+            <div class="mt-2 flex flex-wrap gap-1.5"><template x-for="file in archivePreview.preview.files" :key="`${file.status}-${file.path}`"><span class="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[9.5px] text-muted" x-text="`${file.status}: ${file.path}`"></span></template></div>
+            <div class="mt-3 space-y-2"><template x-for="spec in archivePreview.preview.specs" :key="spec.path">
+              <details class="rounded-lg border border-line bg-surface p-2.5"><summary class="cursor-pointer font-mono text-[11.5px]" x-text="`${spec.status}: ${spec.cap}`"></summary><div class="mt-2 space-y-2"><template x-for="requirement in spec.requirements" :key="`${requirement.operation}-${requirement.title}`"><div class="rounded border border-line p-2"><div class="text-[11.5px]"><b class="mr-2 text-accent" x-text="requirement.operation"></b><span x-text="requirement.title"></span><span x-show="requirement.to"> → <span x-text="requirement.to"></span></span></div><div class="mt-1 grid gap-2 md:grid-cols-2"><pre x-show="requirement.before" class="scroll-thin max-h-44 overflow-auto whitespace-pre-wrap font-mono text-[10px] text-muted" x-text="requirement.before"></pre><pre x-show="requirement.after" class="scroll-thin max-h-44 overflow-auto whitespace-pre-wrap font-mono text-[10px] text-fg-2" x-text="requirement.after"></pre></div></div></template></div></details>
+            </template></div>
+          </div>
+          <pre x-show="!archivePreview.ok" class="scroll-thin mt-2 max-h-52 overflow-auto whitespace-pre-wrap font-mono text-[10.5px] text-danger" x-text="archivePreview.stdout || archivePreview.stderr"></pre>
+        </div>
+        <div x-show="tab === 'tasks'" class="mb-4 flex items-center gap-2 text-[12px] text-fg-2">
+          <span>Показать:</span>
+          <select x-model="taskFilter" aria-label="Фильтр задач" class="h-8 rounded-lg border border-line bg-surface px-2">
+            <option value="all">Все</option><option value="remaining">Оставшиеся</option><option value="done">Выполненные</option>
+          </select>
+          <span x-show="taskBusy" class="text-muted">Сохранение…</span>
+          <button type="button" data-no-help class="help-trigger" data-help-open="tasks" aria-label="Справка о задачах">?</button>
+        </div>
         <!-- Переключатель файлов дельта-спецификаций -->
         <template x-if="tab === 'specs' && cur.specFiles.length > 1">
           <div class="mb-4 inline-flex max-w-full flex-wrap gap-1 rounded-[10px] border border-line bg-surface-2 p-[3px]">
@@ -458,7 +702,89 @@
   </template>
 </div>
 
+<div x-show="helpPopup" x-cloak x-ref="contextHelpPopup" role="tooltip" :style="helpPopupStyle"
+  class="context-help-popup help-content scroll-thin fixed z-[85] overflow-y-auto rounded-xl border border-line-strong bg-surface p-3.5 text-fg shadow-dialog">
+  <div class="mb-1.5 flex items-start gap-2 border-b border-line pb-2">
+    <span class="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-accent/10 text-[11px] font-bold text-accent">?</span>
+    <h3 class="flex-1 text-[13px] font-semibold text-fg" x-text="OpenSpecHelp.byId[helpPopupTopic].title"></h3>
+    <button type="button" data-no-help class="text-muted hover:text-fg" aria-label="Закрыть подсказку" @click="closeContextHelp()" x-html="icon('x', 'h-3.5 w-3.5')"></button>
+  </div>
+  <p class="mb-2 text-[11.5px] font-medium text-accent" x-text="OpenSpecHelp.byId[helpPopupTopic].summary"></p>
+  <div class="text-[12px] leading-relaxed text-fg-2" x-html="OpenSpecHelp.byId[helpPopupTopic].details"></div>
+</div>
+
+<div x-show="helpDrawer" x-cloak class="fixed inset-0 z-[90] bg-black/40" @click.self="closeHelp()">
+  <aside x-ref="helpDialog" role="dialog" aria-modal="true" aria-label="Справочный центр" @keydown.tab="trapHelpFocus($event)"
+    class="scroll-thin ml-auto h-full w-full max-w-[520px] overflow-y-auto border-l border-line bg-surface p-5 shadow-dialog sm:p-6">
+    <div class="sticky top-0 z-10 -mx-1 mb-4 flex items-center gap-2 bg-surface px-1 pb-3">
+      <div><h2 class="text-[20px] font-semibold">Справочный центр</h2><p class="text-[12px] text-muted">Устройство панели и пошаговые инструкции</p></div>
+      <button type="button" data-no-help class="ml-auto rounded-lg border border-line px-2.5 py-1.5 text-[12px]" @click="closeHelp()" aria-label="Закрыть справку">Закрыть</button>
+    </div>
+    <label class="mb-4 flex h-10 items-center gap-2 rounded-lg border border-line bg-bg px-3 text-muted focus-within:border-accent">
+      <span x-html="icon('search')"></span><input x-ref="helpSearch" x-model="helpQuery" type="search" placeholder="Поиск по справке…" aria-label="Поиск по справке" class="min-w-0 flex-1 bg-transparent text-[13px] text-fg outline-none">
+    </label>
+    <div class="mb-4 rounded-xl border border-accent/25 bg-accent/[.06] p-3 text-[12px] text-fg-2">
+      Нажмите <b>F1</b> на любом элементе или значок <b>?</b>, чтобы открыть его описание. <button type="button" data-no-help class="text-accent underline" @click="openHelp('shortcuts')">Все клавиши</button>
+    </div>
+    <div class="space-y-2">
+      <template x-for="topic in filteredHelpTopics" :key="topic.id">
+        <details :id="`help-${topic.id}`" :open="helpActive === topic.id" class="help-content rounded-xl border border-line bg-surface-2 p-3.5">
+          <summary class="cursor-pointer"><span class="text-[13.5px] font-semibold" x-text="topic.title"></span><span class="mt-0.5 block text-[11.5px] font-normal text-muted" x-text="topic.summary"></span></summary>
+          <div class="mt-3 text-[12.5px] leading-relaxed text-fg-2" x-html="topic.details"></div>
+        </details>
+      </template>
+      <div x-show="!filteredHelpTopics.length" class="empty"><p>Разделы не найдены. Измените поисковый запрос.</p></div>
+    </div>
+  </aside>
+</div>
+
+<aside x-show="showJournal" x-cloak class="fixed bottom-0 right-0 top-14 z-40 w-full max-w-md border-l border-line bg-surface p-4 shadow-lift sm:bottom-4 sm:right-4 sm:top-auto sm:max-h-[70vh] sm:rounded-xl sm:border">
+  <div class="mb-3 flex items-center gap-2">
+    <h2 class="text-[15px] font-semibold">Журнал операций</h2>
+    <button type="button" data-no-help class="help-trigger" data-help-open="journal" aria-label="Справка о журнале">?</button>
+    <button type="button" class="ml-auto text-muted" @click="loadOperations()">Обновить</button>
+    <button type="button" class="text-muted" aria-label="Закрыть журнал" @click="showJournal = false" x-html="icon('x')"></button>
+  </div>
+  <div class="scroll-thin max-h-[calc(70vh-60px)] space-y-2 overflow-y-auto">
+    <template x-for="operation in operations" :key="operation.id">
+      <details class="rounded-lg border border-line bg-surface-2 p-2.5">
+        <summary class="cursor-pointer text-[12px]">
+          <span class="mr-2 font-mono font-medium" x-text="operation.type"></span>
+          <span class="mr-2" x-text="operation.change"></span>
+          <span :class="operation.status === 'success' ? 'text-success' : operation.status === 'running' ? 'text-accent' : 'text-danger'" x-text="operation.status"></span>
+        </summary>
+        <div class="mt-2 font-mono text-[10.5px] text-muted" x-text="`${operation.startedAt}${operation.endedAt ? ' → ' + operation.endedAt : ''}`"></div>
+        <code class="mt-1 block break-all text-[11px]" x-text="operation.command"></code>
+        <pre x-show="operation.stdout || operation.stderr" class="scroll-thin mt-2 max-h-52 overflow-auto whitespace-pre-wrap font-mono text-[10.5px] text-fg-2" x-text="operation.stdout || operation.stderr"></pre>
+      </details>
+    </template>
+    <div x-show="!operations.length" class="py-8 text-center text-[12px] text-muted">Операций пока не было</div>
+  </div>
+</aside>
+
+<div x-show="showCreate" x-cloak class="fixed inset-0 z-[60] grid place-items-center bg-black/55 p-4" @click.self="showCreate = false">
+  <form class="w-full max-w-md rounded-2xl border border-line bg-surface p-5 shadow-dialog" @submit.prevent="createChange()">
+    <div class="flex items-center gap-2"><h2 class="text-[17px] font-semibold">Новое изменение</h2><button type="button" data-no-help class="help-trigger" data-help-open="create-change" aria-label="Справка о создании изменения">?</button></div>
+    <label class="mt-4 block text-[12px] text-fg-2">Имя в kebab-case
+      <input x-model="newName" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" class="mt-1.5 h-9 w-full rounded-lg border border-line bg-bg px-3 font-mono text-[13px] text-fg outline-none focus:border-accent" placeholder="add-feature">
+    </label>
+    <label class="mt-3 block text-[12px] text-fg-2">Схема
+      <select x-model="newSchema" class="mt-1.5 h-9 w-full rounded-lg border border-line bg-bg px-2 text-[13px] text-fg">
+        <template x-for="schema in schemas.filter((s) => s.valid)" :key="schema.id"><option :value="schema.id" x-text="schema.id"></option></template>
+      </select>
+    </label>
+    <div class="mt-5 flex justify-end gap-2">
+      <button type="button" class="rounded-lg border border-line px-3 py-2 text-[12.5px]" @click="showCreate = false">Отмена</button>
+      <button type="submit" class="rounded-lg bg-accent px-3 py-2 text-[12.5px] font-medium text-white" :disabled="operationBusy">Создать</button>
+    </div>
+  </form>
+</div>
+
+<div x-show="toast" x-cloak x-transition.opacity class="fixed bottom-4 left-1/2 z-[70] -translate-x-1/2 rounded-lg border border-line bg-surface px-4 py-2.5 text-[12.5px] text-fg shadow-lift" role="status" x-text="toast"></div>
+
 <!-- ============================ ЛОГИКА ============================ -->
+<script src="/assets/help-content.cjs"></script>
+<script src="/assets/ui-core.cjs"></script>
 <script>
   const COLS = [
     { key: 'draft', title: 'В проекте', sub: 'Планирование' },
@@ -466,14 +792,6 @@
     { key: 'progress', title: 'В работе', sub: 'Идёт кодинг' },
     { key: 'done', title: 'Готово', sub: '100% задач · ждёт архивации' },
     { key: 'archive', title: 'Архив', sub: 'Завершено' },
-  ];
-
-  // Схема spec-driven: порядок и зависимости артефактов
-  const ART = [
-    { key: 'proposal', label: 'Предложение', file: 'proposal.md', deps: [] },
-    { key: 'design', label: 'Дизайн', file: 'design.md', deps: ['proposal'] },
-    { key: 'specs', label: 'Спецификации', file: 'specs/', deps: ['proposal'] },
-    { key: 'tasks', label: 'Задачи', file: 'tasks.md', deps: ['design', 'specs'] },
   ];
 
   // ---------- Иконки ----------
@@ -494,6 +812,7 @@
     play: '<path d="m7 5 11 7-11 7z"/>',
     pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
     power: '<path d="M18.4 6.6a9 9 0 1 1-12.8 0"/><path d="M12 2v10"/>',
+    refresh: '<path d="M20 6v5h-5"/><path d="M4 18v-5h5"/><path d="M18.5 9A7 7 0 0 0 6 6.5L4 11m16 2-2 4.5A7 7 0 0 1 5.5 15"/>',
   };
   const icon = (n, cls = 'h-4 w-4') =>
     `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
@@ -638,7 +957,7 @@
     return out.join('');
   }
 
-  function renderSpecBody(p, idPrefix) {
+  function renderSpecBody(p, idPrefix, specCap = '') {
     let n = 0;
     let html = '';
     if (p.purpose.join('').trim()) {
@@ -652,10 +971,12 @@
         n++;
         html += `<section class="req"${idPrefix ? ` id="${idPrefix}${n}"` : ''}>
           <header class="req-head"><span class="req-num">R${n}</span><h3>${inline(r.title)}</h3>
+            ${specCap ? `<button type="button" class="rounded border border-line px-1.5 py-0.5 text-[10.5px] text-muted" data-copy-route="${OpenSpecUiCore.specRoute(specCap, `R${n}`)}">Копировать ссылку</button>` : ''}
             <span class="req-tag">${r.scenarios.length} сцен.</span></header>
           <div class="req-body"><div class="md">${md(r.lines.join('\n'))}</div></div>
-          ${r.scenarios.map((sc) => `<div class="scn">
-            <div class="scn-title">${icon('play')}Сценарий: <b>${inline(sc.title)}</b></div>
+          ${r.scenarios.map((sc, scenarioIndex) => `<div class="scn"${idPrefix ? ` id="${idPrefix}${n}-s-${scenarioIndex + 1}"` : ''}>
+            <div class="scn-title">${icon('play')}Сценарий: <b>${inline(sc.title)}</b>
+              ${specCap ? `<button type="button" class="ml-auto rounded border border-line px-1.5 py-0.5 text-[10.5px] text-muted" data-copy-route="${OpenSpecUiCore.specRoute(specCap, `R${n}`, `S${scenarioIndex + 1}`)}">Копировать ссылку</button>` : ''}</div>
             <div class="steps">${renderScenarioBody(sc.lines)}</div></div>`).join('')}
         </section>`;
       }
@@ -664,22 +985,7 @@
   }
 
   // ---------- Задачи ----------
-  function parseTasks(src) {
-    const groups = [];
-    let g = null;
-    for (const l of src.split('\n')) {
-      let m;
-      if ((m = l.match(/^##\s+(.*)/))) { g = { title: m[1], items: [] }; groups.push(g); }
-      else if ((m = l.match(/^\s*[-*]\s+\[( |x|X)\]\s+(.*)/))) {
-        if (!g) { g = { title: 'Задачи', items: [] }; groups.push(g); }
-        const nm = m[2].match(/^(\d+(?:\.\d+)*)\s+(.*)/);
-        g.items.push({ done: m[1] !== ' ', num: nm ? nm[1] : '', text: nm ? nm[2] : m[2] });
-      }
-    }
-    return groups;
-  }
-
-  function renderTasks(c) {
+  function renderTasks(c, filter = 'all', busy = '') {
     const head = `<div class="mb-6 flex max-w-[820px] items-center gap-4 rounded-xl border border-line bg-surface-2 px-4 py-3.5">
       <div class="tabular font-mono text-[26px] font-semibold leading-none ${c.pct === 100 ? 'text-success' : 'text-fg'}">${c.pct}%</div>
       <div class="flex-1">
@@ -688,19 +994,23 @@
       </div></div>`;
     const groups = c.groups.map((g) => {
       const d = g.items.filter((t) => t.done).length;
+      const items = g.items.filter((task) => filter === 'all' || (filter === 'done' ? task.done : !task.done));
+      if (!items.length) return '';
       return `<section class="mb-5 max-w-[820px]">
         <div class="mb-1 flex items-center justify-between gap-3 border-b border-line pb-2">
           <h3 class="text-[14.5px] font-semibold">${inline(g.title)}</h3>
           <span class="tabular font-mono text-[11.5px] ${d === g.items.length ? 'text-success' : 'text-muted'}">${d}/${g.items.length}</span>
         </div>
-        ${g.items.map((t) => `<div class="flex items-start gap-3 rounded-lg px-2.5 py-2 hover:bg-surface-2">
-          <span class="cb${t.done ? ' on' : ''}">${t.done ? CHECK_SVG : ''}</span>
+        ${items.map((t) => `<div class="flex items-start gap-3 rounded-lg px-2.5 py-2 hover:bg-surface-2">
+          ${c.archived
+            ? `<span class="cb${t.done ? ' on' : ''}" aria-label="${t.done ? 'Выполнено' : 'Не выполнено'}">${t.done ? CHECK_SVG : ''}</span>`
+            : `<button type="button" class="cb${t.done ? ' on' : ''}" data-task-toggle data-change-folder="${esc(c.folder)}" data-task-ref="${t.ref}" data-task-done="${t.done}" aria-label="${t.done ? 'Отметить невыполненной' : 'Отметить выполненной'}: ${esc(t.text)}" aria-pressed="${t.done}" ${busy ? 'disabled' : ''}>${t.done ? CHECK_SVG : ''}</button>`}
           <span class="tabular mt-px min-w-[28px] font-mono text-[12px] text-muted">${t.num}</span>
           <span class="md flex-1 text-[13.5px] leading-[1.55] ${t.done ? '!text-muted' : '!text-fg'}">${inline(t.text)}</span>
         </div>`).join('')}
       </section>`;
     }).join('');
-    return head + groups;
+    return head + (groups || '<div class="empty"><p>Нет задач в выбранном фильтре.</p></div>');
   }
 
   // ---------- Модель изменения ----------
@@ -717,38 +1027,35 @@
   }
 
   function buildChange(c) {
-    const files = c.files;
-    const specFiles = c.specFiles;
-    const has = { proposal: !!files.proposal, design: !!files.design, specs: specFiles.length > 0, tasks: !!files.tasks };
-    const arts = ART.map((a) => {
-      if (has[a.key]) return { ...a, state: 'complete', tip: 'Готово' };
-      const waits = a.deps.filter((d) => !has[d]).map((d) => ART.find((x) => x.key === d).label);
-      return waits.length
-        ? { ...a, state: 'blocked', waits, tip: `Ожидает: ${waits.join(', ')}` }
-        : { ...a, state: 'ready', tip: 'Готов к написанию' };
-    });
-    const groups = files.tasks ? parseTasks(files.tasks) : [];
-    const all = groups.flatMap((g) => g.items);
-    const total = all.length, done = all.filter((t) => t.done).length;
-    const pct = total ? Math.round((done / total) * 100) : 0;
-    const status = c.archived ? 'archive' : !files.tasks ? 'draft' : done === 0 ? 'todo' : done < total ? 'progress' : 'done';
+    const files = c.files || {};
+    const specFiles = c.specFiles || [];
+    const arts = (c.artifacts || []).map((a) => ({
+      ...a,
+      tip: a.state === 'complete' ? 'Готово' : a.state === 'ready' ? 'Готов к написанию' : `Ожидает: ${(a.waits || a.deps || []).join(', ')}`,
+    }));
     const desc = firstParagraph(files.proposal);
-    const hay = [c.id, files.proposal, files.design, files.tasks, ...specFiles.map((s) => s.src)].join('\n').toLowerCase();
-    return { ...c, files, specFiles, arts, groups, total, done, pct, status, descHTML: desc ? inline(desc) : '', hay };
+    const hay = [c.id, ...Object.values(files), ...specFiles.map((s) => s.src)].join('\n').toLowerCase();
+    return { ...c, files, specFiles, arts, groups: c.taskGroups || [], descHTML: desc ? inline(desc) : '', hay };
   }
 
   function buildSpec(s) {
+    if (s.src === undefined || s.src === null) {
+      return { ...s, hay: String(s.cap).toLowerCase(), reqs: [], html: '', loaded: false };
+    }
     const p = parseSpec(s.src);
-    return { cap: s.cap, src: s.src, hay: (s.cap + '\n' + s.src).toLowerCase(), reqCount: p.reqs.length, scnCount: p.scnCount, reqs: p.reqs.map((r) => r.title), html: renderSpecBody(p, 'r-') };
+    return { cap: s.cap, src: s.src, hay: (s.cap + '\n' + s.src).toLowerCase(), reqCount: p.reqs.length, scnCount: p.scnCount, reqs: p.reqs.map((r) => r.title), html: renderSpecBody(p, 'r-', s.cap), loaded: true };
   }
 
   function emptyState(a) {
+    if (!a) {
+      return '<div class="empty"><h3>Артефакты недоступны</h3><p>Проверьте схему изменения и её файл schema.yaml.</p></div>';
+    }
     const ready = a.state === 'ready';
     return `<div class="empty">
       <div class="empty-ico">${icon(ready ? 'pen' : 'lock', 'h-5 w-5')}</div>
       <h3>${ready ? 'Готов к написанию' : 'Документ ещё не создан'}</h3>
       <p>${ready
-        ? `Все зависимости готовы — агент создаст <code class="inline-code">${a.file}</code> на следующем шаге. Попросите продолжить в терминале: <code class="inline-code">/opsx:propose</code>`
+        ? `Все зависимости готовы — агент создаст <code class="inline-code">${a.file}</code> на следующем шаге. Продолжите планирование через <code class="inline-code">/openspec-update-change</code>`
         : `Ожидает: ${a.waits.join(', ')}. Этот артефакт станет доступен, когда будут написаны предыдущие.`}</p>
     </div>`;
   }
@@ -756,44 +1063,348 @@
   // ---------- Alpine-приложение ----------
   let events = null;
 
+  const HELP_VIEW_TOPICS = { board: 'board', specs: 'specs', coverage: 'coverage', validation: 'validation' };
+  const HELP_BUTTON_RULES = [
+    [/остановить сервер|выключения сервера/i, 'shutdown'], [/обновить состояние|синхрониз/i, 'refresh'],
+    [/тёмную тему|светлую тему/i, 'theme'], [/журнал/i, 'journal'], [/архив/i, 'archive-operation'],
+    [/предпросмотр/i, 'preview'], [/провер/i, 'validation'], [/покрыти/i, 'coverage'],
+    [/компактный список|^канбан$/i, 'compact-list'], [/создать|новое изменение/i, 'create-change'],
+    [/копировать|копия/i, 'copy'], [/задач/i, 'tasks'], [/спецификац/i, 'specs'],
+    [/загрузить ещё/i, 'archive'], [/закрыть/i, 'change-details'], [/отмена/i, 'create-change'],
+  ];
+  function helpTopicForElement(element, view = 'board', useExplicit = true) {
+    const explicit = useExplicit && element?.closest?.('[data-help-topic], [data-help-open]');
+    if (explicit) return explicit.dataset.helpTopic || explicit.dataset.helpOpen;
+    const text = `${element?.getAttribute?.('aria-label') || ''} ${element?.textContent || ''}`;
+    const rule = HELP_BUTTON_RULES.find(([pattern]) => pattern.test(text));
+    if (rule) return rule[1];
+    if (element?.closest?.('[role=dialog]')) return 'change-details';
+    if (element?.closest?.('nav[role=tablist]')) return 'navigation';
+    return HELP_VIEW_TOPICS[view] || 'welcome';
+  }
+  function decorateHelpComponents() {
+    document.querySelectorAll('button:not([data-no-help])').forEach((button) => {
+      const view = button.closest('main[x-show="view === \'specs\'"]') ? 'specs' : button.closest('main[x-show="view === \'coverage\'"]') ? 'coverage' : button.closest('main[x-show="view === \'validation\'"]') ? 'validation' : 'board';
+      const topic = helpTopicForElement(button, view, false);
+      button.dataset.helpTopic = topic;
+      if (!button.dataset.helpDecorated) button.dataset.helpDecorated = 'true';
+      if (!button.title || button.dataset.helpAutoTitle === 'true') {
+        const description = OpenSpecHelp.byId[topic]?.summary || 'Контекстная справка.';
+        button.title = `${description} F1 — подробная справка.`;
+        button.dataset.helpAutoTitle = 'true';
+      }
+      if (!button.querySelector(':scope > .button-help')) {
+        const dot = document.createElement('span');
+        dot.className = 'button-help';
+        dot.textContent = '?';
+        dot.title = OpenSpecHelp.byId[topic]?.summary || 'Справка';
+        dot.setAttribute('aria-hidden', 'true');
+        button.append(dot);
+      }
+    });
+    document.querySelectorAll('[data-help-topic]:not(button)').forEach((block) => {
+      if (block.querySelector(':scope > .button-help')) return;
+      const dot = document.createElement('span');
+      dot.className = 'button-help';
+      dot.textContent = '?';
+      dot.title = OpenSpecHelp.byId[block.dataset.helpTopic]?.summary || 'Справка';
+      dot.setAttribute('aria-hidden', 'true');
+      block.append(dot);
+    });
+  }
+  document.addEventListener('click', (event) => {
+    const target = event.target.closest('.button-help, [data-help-open]');
+    if (!target) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const topic = target.dataset.helpOpen || target.closest('[data-help-topic]')?.dataset.helpTopic || target.parentElement?.dataset.helpTopic || 'welcome';
+    window.dispatchEvent(new CustomEvent('openspec-help', {
+      detail: { topic, anchor: target, drawer: target.hasAttribute('data-help-drawer') },
+    }));
+  }, true);
+  let helpDecorationFrame = null;
+  const scheduleHelpDecoration = () => {
+    if (helpDecorationFrame) return;
+    helpDecorationFrame = requestAnimationFrame(() => {
+      helpDecorationFrame = null;
+      decorateHelpComponents();
+    });
+  };
+  decorateHelpComponents();
+  new MutationObserver(scheduleHelpDecoration).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-label'] });
+
   function app() {
     return {
       view: 'board',
       showArchive: false,
+      archiveChanges: [],
+      archiveCursor: null,
+      archiveTotal: 0,
+      archiveLoading: false,
+      archiveLimit: 50,
+      schemaFilter: 'all',
+      tasksFilter: 'all',
+      readyFilter: 'all',
+      sortBy: 'updated',
+      layout: 'board',
+      hideEmpty: false,
       q: '',
+      searchResults: [],
+      searchLoading: false,
+      searchTimer: null,
+      searchRequest: 0,
       live: false,
       stopped: false,
       repoName: '',
       bundleVersion: '',
       dark: document.documentElement.classList.contains('dark'),
       changes: [],
+      changeDetails: {},
+      detailLoading: '',
+      detailError: '',
+      detailErrorId: '',
       specs: [],
+      specDetails: {},
+      specLoading: '',
+      specError: '',
+      specErrorCap: '',
+      schemas: [],
+      showCreate: false,
+      newName: '',
+      newSchema: 'spec-driven',
+      operationBusy: false,
+      operations: [],
+      showJournal: false,
+      validationResults: {},
+      validationReport: null,
+      validationRunning: false,
+      validationStale: false,
+      validationCheckedAt: null,
+      validationFilter: 'all',
+      coverageRows: [],
+      coverageLoading: false,
+      coverageChangeFilter: 'all',
+      coverageOperationFilter: 'all',
+      archivePreview: null,
+      previewLoading: false,
+      previewStale: false,
+      taskFilter: 'all',
+      taskBusy: '',
+      toast: '',
+      toastTimer: null,
+      lastFocus: null,
+      helpDrawer: false,
+      helpQuery: '',
+      helpActive: 'welcome',
+      helpLastFocus: null,
+      helpPopup: false,
+      helpPopupTopic: 'welcome',
+      helpPopupStyle: '',
       activeSpec: '',
       specFilter: '',
       open: null,
       tab: 'proposal',
       specFile: 0,
+      requirement: '',
+      scenario: '',
+      routeError: '',
+      loaded: false,
+      loading: false,
+      loadError: '',
+      lastSync: '',
+      lastSequence: 0,
+      dataVersion: 0,
+      lastSession: '',
+      loadRequest: 0,
 
       icon, plural,
+      specRoute: OpenSpecUiCore.specRoute,
 
       async init() {
+        window.addEventListener('openspec-help', (event) => {
+          if (event.detail.drawer) this.openHelp(event.detail.topic);
+          else this.showContextHelp(event.detail.topic, event.detail.anchor);
+        });
+        document.addEventListener('click', (event) => {
+          if (this.helpPopup && !event.target.closest('.context-help-popup, .button-help, [data-help-open]')) this.closeContextHelp();
+        });
+        window.addEventListener('resize', () => this.closeContextHelp());
+        window.addEventListener('scroll', () => this.closeContextHelp(), true);
+        this.$watch('q', () => this.scheduleSearch());
+        this.applyRoute();
+        window.addEventListener('popstate', () => this.applyRoute());
+        window.addEventListener('hashchange', () => this.applyRoute());
+        document.addEventListener('click', (event) => {
+          const copyButton = event.target.closest('[data-copy-route]');
+          if (copyButton) this.copyText(new URL(copyButton.dataset.copyRoute, location.href).href);
+          const specButton = event.target.closest('[data-open-spec]');
+          if (specButton) this.openSpec(specButton.dataset.openSpec);
+          const taskButton = event.target.closest('[data-task-toggle]');
+          if (taskButton) this.toggleTask(taskButton.dataset.changeFolder, Number(taskButton.dataset.taskRef), taskButton.dataset.taskDone !== 'true');
+          const retryChange = event.target.closest('[data-retry-change]');
+          if (retryChange) this.loadChangeDetails(retryChange.dataset.retryChange, true);
+        });
         await this.loadState();
+        await this.loadOperations();
+        await this.loadValidation();
+        setInterval(() => {
+          if (this.showJournal || this.operationBusy || this.operations.some((op) => op.status === 'running')) this.loadOperations();
+        }, 700);
         events = new EventSource('/api/events');
         events.addEventListener('open', () => { this.live = true; });
         events.addEventListener('error', () => { this.live = false; });
-        events.addEventListener('update', () => this.loadState());
+        events.addEventListener('update', (event) => {
+          const data = JSON.parse(event.data);
+          this.handleUpdate(data);
+        });
+      },
+      scheduleSearch() {
+        clearTimeout(this.searchTimer);
+        if (!this.needle) {
+          this.searchResults = [];
+          this.searchLoading = false;
+          return;
+        }
+        this.searchTimer = setTimeout(() => this.runSearch(), 200);
+      },
+      async runSearch() {
+        const request = ++this.searchRequest;
+        this.searchLoading = true;
+        try {
+          const response = await fetch(`/api/search?q=${encodeURIComponent(this.needle)}&scope=all`);
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const data = await response.json();
+          if (request === this.searchRequest) this.searchResults = data.results;
+        } catch (error) {
+          if (request === this.searchRequest) this.searchResults = [];
+        } finally {
+          if (request === this.searchRequest) this.searchLoading = false;
+        }
+      },
+      openSearchResult(result) {
+        if (result.type === 'spec') this.openSpec(result.cap);
+        else {
+          this.openChange(result.id);
+          if (result.tab) this.setTab(result.tab);
+        }
+      },
+      toggleArchive() {
+        this.showArchive = !this.showArchive;
+        this.setView('board');
+        if (this.showArchive && !this.archiveChanges.length) this.loadArchive(true);
+      },
+      async loadArchive(reset = false) {
+        if (this.archiveLoading) return;
+        if (reset) {
+          this.archiveChanges = [];
+          this.archiveCursor = null;
+        }
+        this.archiveLoading = true;
+        try {
+          const params = new URLSearchParams({ limit: String(this.archiveLimit) });
+          if (!reset && this.archiveCursor) params.set('cursor', this.archiveCursor);
+          const response = await fetch(`/api/archive?${params}`);
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const data = await response.json();
+          const known = new Set(this.archiveChanges.map((change) => change.folder));
+          const items = data.items.map(buildChange);
+          this.archiveChanges = [...this.archiveChanges, ...items.filter((change) => !known.has(change.folder))];
+          this.archiveCursor = data.nextCursor;
+          this.archiveTotal = data.total;
+        } catch (error) {
+          this.notify(`Не удалось загрузить архив: ${error.message}`);
+        } finally {
+          this.archiveLoading = false;
+        }
+      },
+      async handleUpdate(data) {
+        const paths = Array.isArray(data.paths) ? data.paths : [];
+        if (this.archivePreview && (!paths.length || paths.some((path) => path.startsWith(`openspec/changes/${this.archivePreview.change}/`) || path.startsWith('openspec/specs/')))) this.previewStale = true;
+        this.validationStale = !!this.validationReport || this.validationStale;
+        const openFolder = this.cur?.folder;
+        const openSpec = this.activeSpec;
+        const reloadChange = openFolder && (!paths.length || paths.some((path) => path.startsWith(`openspec/changes/${openFolder}/`)));
+        const reloadSpec = openSpec && (!paths.length || paths.some((path) => path.startsWith(`openspec/specs/${openSpec}/`)));
+        if (reloadChange) delete this.changeDetails[openFolder];
+        if (reloadSpec) delete this.specDetails[openSpec];
+        if (paths.some((path) => path.startsWith('openspec/changes/archive/')) && this.showArchive) this.loadArchive(true);
+        await this.loadState();
+        if (this.view === 'coverage' || this.coverageRows.length) this.loadCoverage();
+        if (reloadChange && !this.changeDetails[openFolder] && this.detailLoading !== openFolder) await this.loadChangeDetails(openFolder, true);
+        if (reloadSpec && !this.specDetails[openSpec] && this.specLoading !== openSpec) await this.loadSpecDetails(openSpec, true);
+        if (this.needle) this.runSearch();
+      },
+      async loadChangeDetails(id, force = false) {
+        const base = [...this.changes, ...this.archiveChanges].find((change) => change.id === id || change.folder === id);
+        const key = base?.folder || id;
+        if (!force && (this.changeDetails[key] || this.detailLoading === key)) return;
+        this.detailLoading = key;
+        this.detailError = '';
+        this.detailErrorId = key;
+        try {
+          const response = await fetch(`/api/change?id=${encodeURIComponent(key)}`);
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const data = await response.json();
+          const detail = buildChange(data.change);
+          this.changeDetails[key] = detail;
+          if (!base) {
+            if (detail.archived) this.archiveChanges.push(buildChange({ ...data.change, files: {}, specFiles: data.change.specFiles.map(({ cap, path }) => ({ cap, path })) }));
+            else this.changes.push(buildChange({ ...data.change, files: {}, specFiles: data.change.specFiles.map(({ cap, path }) => ({ cap, path })) }));
+          }
+        } catch (error) {
+          this.detailError = error.message;
+          if (this.open === key) this.$nextTick(() => this.applyRoute());
+        } finally {
+          if (this.detailLoading === key) this.detailLoading = '';
+        }
+      },
+      async loadSpecDetails(cap, force = false) {
+        if (!cap || (!force && (this.specDetails[cap] || this.specLoading === cap))) return;
+        this.specLoading = cap;
+        this.specError = '';
+        this.specErrorCap = cap;
+        try {
+          const response = await fetch(`/api/spec?cap=${encodeURIComponent(cap)}`);
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const data = await response.json();
+          this.specDetails[cap] = buildSpec(data.spec);
+          this.$nextTick(() => this.applyRoute());
+        } catch (error) {
+          this.specError = error.message;
+        } finally {
+          if (this.specLoading === cap) this.specLoading = '';
+        }
+      },
+      applySnapshot(data) {
+        if (data.sessionId === this.lastSession && data.sequence < this.lastSequence) return false;
+        this.repoName = data.repoName;
+        this.bundleVersion = data.bundleVersion;
+        this.changes = data.changes.map(buildChange);
+        this.specs = data.specs.map(buildSpec);
+        this.schemas = data.schemas || [];
+        this.archiveTotal = data.archiveTotal ?? this.archiveTotal;
+        this.lastSequence = data.sequence;
+        this.dataVersion = data.dataVersion || this.dataVersion;
+        this.lastSession = data.sessionId;
+        this.lastSync = new Date().toLocaleTimeString('ru-RU');
+        this.loadError = '';
+        this.loaded = true;
+        this.applyRoute();
+        return true;
       },
       async loadState() {
+        const request = ++this.loadRequest;
+        this.loading = true;
         try {
           const res = await fetch('/api/state');
-          if (!res.ok) return;
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
-          this.repoName = data.repoName;
-          this.bundleVersion = data.bundleVersion;
-          this.changes = data.changes.map(buildChange);
-          this.specs = data.specs.map(buildSpec);
+          if (request !== this.loadRequest || (data.sessionId === this.lastSession && data.sequence <= this.lastSequence)) return;
+          this.applySnapshot(data);
         } catch (e) {
-          this.live = false;
+          this.loadError = e.message;
+        } finally {
+          if (request === this.loadRequest) this.loading = false;
         }
       },
       async shutdownServer() {
@@ -801,56 +1412,414 @@
         if (events) events.close();
         this.live = false;
         this.stopped = true;
-        try { await fetch('/api/shutdown', { method: 'POST' }); } catch (e) {}
+        try { await apiPost('/api/shutdown'); } catch (e) {}
       },
 
       get active() { return this.changes.filter((c) => c.status !== 'archive'); },
-      get archived() { return this.changes.filter((c) => c.status === 'archive'); },
-      get visibleCols() { return COLS.filter((c) => c.key !== 'archive' || this.showArchive); },
-      get cur() { return this.changes.find((c) => c.id === this.open); },
-      get spec() { return this.specs.find((s) => s.cap === this.activeSpec) || this.filteredSpecs[0]; },
+      get archived() { return this.archiveChanges; },
+      get visibleCols() { return COLS.filter((c) => (c.key !== 'archive' || this.showArchive) && (!this.hideEmpty || this.colItems(c.key).length)); },
+      get cur() {
+        const base = [...this.changes, ...this.archiveChanges].find((c) => c.id === this.open);
+        return base ? this.changeDetails[base.folder] || base : null;
+      },
+      get spec() {
+        if (this.activeSpec) return this.specDetails[this.activeSpec] || this.specs.find((s) => s.cap === this.activeSpec) || null;
+        const first = this.filteredSpecs[0];
+        return first ? this.specDetails[first.cap] || first : null;
+      },
       get needle() { return this.q.trim().toLowerCase(); },
 
       get boardSummary() {
         const by = (k) => this.changes.filter((c) => c.status === k).length;
         return `${this.active.length} активных · ${by('progress')} в работе · ${by('done')} ждёт архивации`;
       },
+      get searchChangeIds() { return new Set(this.searchResults.filter((result) => result.type === 'change').map((result) => result.id)); },
+      get searchSpecCaps() { return new Set(this.searchResults.filter((result) => result.type === 'spec').map((result) => result.cap)); },
+      get searchSummary() {
+        if (!this.needle) return '';
+        return this.searchLoading ? 'Поиск…' : `Изменения: ${this.searchChangeIds.size} · Спецификации: ${this.searchSpecCaps.size}`;
+      },
+      get filteredHelpTopics() {
+        const query = this.helpQuery.trim().toLowerCase();
+        if (!query) return OpenSpecHelp.topics;
+        return OpenSpecHelp.topics.filter((topic) => `${topic.title} ${topic.summary} ${topic.keywords} ${topic.details}`.toLowerCase().includes(query));
+      },
+      get filteredChanges() {
+        return OpenSpecUiCore.filterAndSortChanges([...this.changes, ...this.archiveChanges], {
+          query: '',
+          schema: this.schemaFilter,
+          tasks: this.tasksFilter,
+          ready: this.readyFilter,
+          sortBy: this.sortBy,
+        }).filter((change) => !this.needle || change.id.toLowerCase().includes(this.needle) || this.searchChangeIds.has(change.id));
+      },
+      get filteredCoverageRows() {
+        return this.coverageRows.map((row) => {
+          const changes = row.changes.map((change) => ({
+            ...change,
+            operations: change.operations.filter((entry) => this.coverageOperationFilter === 'all' || entry.operation === this.coverageOperationFilter),
+          })).filter((change) => (this.coverageChangeFilter === 'all' || change.id === this.coverageChangeFilter) && change.operations.length);
+          return { ...row, changes, conflicts: row.conflicts.filter((conflict) => this.coverageChangeFilter === 'all' || conflict.changes.includes(this.coverageChangeFilter)) };
+        }).filter((row) => row.changes.length || (this.coverageChangeFilter === 'all' && this.coverageOperationFilter === 'all'));
+      },
+      get filteredValidationItems() {
+        const items = this.validationReport?.items || [];
+        if (this.validationFilter === 'errors') return items.filter((item) => item.issues.some((issue) => issue.level === 'ERROR'));
+        if (this.validationFilter === 'warnings') return items.filter((item) => item.issues.some((issue) => issue.level === 'WARNING'));
+        return items;
+      },
       get filteredSpecs() {
         const f = this.specFilter.trim().toLowerCase();
-        return this.specs.filter((s) => (!this.needle || s.hay.includes(this.needle)) && (!f || s.cap.includes(f)));
+        return this.specs.filter((s) => (!this.needle || s.hay.includes(this.needle) || this.searchSpecCaps.has(s.cap)) && (!f || s.cap.includes(f)));
       },
       colItems(key) {
-        return this.changes.filter((c) => c.status === key && (!this.needle || c.hay.includes(this.needle)));
+        return this.filteredChanges.filter((c) => c.status === key);
       },
       colTitle(key) { return COLS.find((c) => c.key === key).title; },
 
-      openChange(id) {
-        this.open = id;
-        this.tab = 'proposal';
-        this.specFile = 0;
+      showContextHelp(topic, anchor) {
+        if (!OpenSpecHelp.byId[topic]) topic = 'welcome';
+        this.helpPopupTopic = topic;
+        this.helpPopup = true;
+        const rect = anchor?.getBoundingClientRect?.() || { left: 12, right: 12, top: 12, bottom: 12 };
+        const width = Math.min(380, window.innerWidth - 24);
+        const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
+        this.helpPopupStyle = `left:${left}px;top:12px;width:${width}px;max-height:${window.innerHeight - 24}px;`;
+        this.$nextTick(() => {
+          const popup = this.$refs.contextHelpPopup;
+          if (!popup) return;
+          const height = popup.offsetHeight;
+          const below = rect.bottom + 8;
+          const top = below + height <= window.innerHeight - 12 ? below : Math.max(12, rect.top - height - 8);
+          this.helpPopupStyle = `left:${left}px;top:${top}px;width:${width}px;max-height:${window.innerHeight - 24}px;`;
+        });
+      },
+      closeContextHelp() {
+        this.helpPopup = false;
+      },
+      openHelp(topic = 'welcome') {
+        this.closeContextHelp();
+        if (!OpenSpecHelp.byId[topic]) topic = 'welcome';
+        this.helpLastFocus = document.activeElement;
+        this.helpActive = topic;
+        this.helpQuery = '';
+        this.helpDrawer = true;
         document.body.style.overflow = 'hidden';
+        this.$nextTick(() => {
+          this.$refs.helpSearch?.focus();
+          document.getElementById(`help-${topic}`)?.scrollIntoView({ block: 'start' });
+        });
+      },
+      closeHelp() {
+        this.helpDrawer = false;
+        document.body.style.overflow = this.open ? 'hidden' : '';
+        this.$nextTick(() => this.helpLastFocus?.isConnected && this.helpLastFocus.focus());
+      },
+      trapHelpFocus(event) {
+        const focusable = [...this.$refs.helpDialog.querySelectorAll('button:not([disabled]), input:not([disabled]), summary, [tabindex="0"]')].filter((el) => el.offsetParent !== null);
+        if (!focusable.length) return;
+        const first = focusable[0];
+        const last = focusable.at(-1);
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      },
+      openCreateDialog() {
+        this.newSchema = this.schemas.find((s) => s.valid && s.id === 'spec-driven')?.id || this.schemas.find((s) => s.valid)?.id || '';
+        this.showCreate = true;
+      },
+      notify(message) {
+        this.toast = message;
+        clearTimeout(this.toastTimer);
+        this.toastTimer = setTimeout(() => { this.toast = ''; }, 3500);
+      },
+      async copyText(text) {
+        try {
+          await navigator.clipboard.writeText(text);
+          this.notify('Скопировано в буфер обмена.');
+        } catch {
+          this.notify('Не удалось скопировать. Разрешите доступ к буферу обмена.');
+        }
+      },
+      async loadCoverage() {
+        if (this.coverageLoading) return;
+        this.coverageLoading = true;
+        try {
+          const response = await fetch('/api/coverage');
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const data = await response.json();
+          this.coverageRows = data.rows;
+        } catch (error) {
+          this.notify(`Не удалось загрузить покрытие: ${error.message}`);
+        } finally {
+          this.coverageLoading = false;
+        }
+      },
+      openCoverageChange(id) {
+        this.openChange(id);
+        this.setTab('specs');
+      },
+      async loadValidation() {
+        try {
+          const response = await fetch('/api/validation');
+          if (!response.ok) return;
+          const data = await response.json();
+          this.validationReport = data.report;
+          this.validationCheckedAt = data.checkedAt;
+          this.validationStale = data.stale;
+          this.validationRunning = data.running;
+        } catch {}
+      },
+      async runValidationAll() {
+        if (this.operationBusy) return;
+        this.operationBusy = true;
+        try {
+          const result = await apiPost('/api/validate-all');
+          this.applySnapshot(result.state);
+          this.validationReport = result.report;
+          this.validationCheckedAt = new Date().toISOString();
+          this.validationStale = false;
+          await this.loadOperations();
+          this.notify(result.reportAvailable ? 'Отчёт проверки обновлён.' : 'Не удалось разобрать отчёт CLI.');
+        } catch (error) {
+          this.notify(error.message);
+        } finally {
+          this.operationBusy = false;
+        }
+      },
+      openValidationIssue(item, issue) {
+        this.notify(issue.message);
+        this.navigate(OpenSpecUiCore.validationIssueRoute(item, issue));
+      },
+      async loadOperations() {
+        try {
+          const response = await fetch('/api/operations');
+          if (!response.ok) return;
+          const data = await response.json();
+          this.operations = data.operations || [];
+          for (const operation of this.operations) {
+            if (operation.type === 'validate' && operation.status !== 'running') {
+              this.validationResults[operation.change] = {
+                ok: operation.status === 'success',
+                stdout: operation.stdout,
+                stderr: operation.stderr,
+              };
+            }
+          }
+        } catch {}
+      },
+      async createChange() {
+        if (this.operationBusy) return;
+        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(this.newName)) {
+          this.notify('Введите имя в kebab-case.');
+          return;
+        }
+        this.operationBusy = true;
+        try {
+          const result = await apiPost('/api/changes', { name: this.newName, schema: this.newSchema });
+          this.applySnapshot(result.state);
+          await this.loadOperations();
+          if (result.ok) {
+            const id = this.newName;
+            this.showCreate = false;
+            this.newName = '';
+            this.notify('Изменение создано.');
+            this.openChange(id);
+          } else {
+            this.notify(result.stderr || 'CLI не смог создать изменение.');
+          }
+        } catch (error) {
+          this.notify(error.message);
+        } finally {
+          this.operationBusy = false;
+        }
+      },
+      async previewArchive(id) {
+        if (this.operationBusy) return;
+        this.operationBusy = true;
+        this.previewLoading = true;
+        this.previewStale = false;
+        try {
+          const result = await apiPost('/api/preview-archive', { change: id });
+          this.archivePreview = result;
+          this.applySnapshot(result.state);
+          await this.loadOperations();
+          this.notify(result.ok ? 'Предпросмотр готов.' : 'Предпросмотр завершился ошибкой.');
+        } catch (error) {
+          this.notify(error.message);
+        } finally {
+          this.previewLoading = false;
+          this.operationBusy = false;
+        }
+      },
+      async runChangeOperation(type, id) {
+        if (this.operationBusy) return;
+        if (type === 'archive' && this.archivePreview?.change === id && this.previewStale) {
+          this.notify('Файлы изменились после предпросмотра. Повторите предпросмотр перед архивацией.');
+          return;
+        }
+        if (type === 'archive' && !confirm(`Заархивировать изменение ${id}?`)) return;
+        this.operationBusy = true;
+        try {
+          const result = await apiPost(type === 'archive' ? '/api/archive' : '/api/validate', { change: id });
+          if (type === 'archive') delete this.changeDetails[this.cur?.folder || id];
+          this.applySnapshot(result.state);
+          if (type === 'validate') this.validationResults[id] = result;
+          if (type === 'archive' && result.ok) this.archivePreview = null;
+          await this.loadOperations();
+          if (type === 'validate') await this.loadValidation();
+          this.notify(result.ok ? (type === 'archive' ? 'Изменение заархивировано.' : 'Проверка пройдена.') : (result.stderr || 'Операция завершилась ошибкой.'));
+        } catch (error) {
+          this.notify(error.message);
+          await this.loadOperations();
+        } finally {
+          this.operationBusy = false;
+        }
+      },
+      async toggleTask(folder, ref, done) {
+        if (this.taskBusy) return;
+        const change = this.changes.find((c) => c.folder === folder && !c.archived);
+        if (!change) return;
+        this.taskBusy = `${folder}:${ref}`;
+        try {
+          const result = await apiPost('/api/tasks', { change: folder, ref, done, revision: change.tasksRevision });
+          this.changeDetails[folder] = buildChange(result.change);
+          this.applySnapshot(result.state);
+          this.notify('Задача обновлена.');
+        } catch (error) {
+          if (error.status === 409) {
+            this.notify('Конфликт: tasks.md изменён. Загружена актуальная версия.');
+            await this.loadState();
+          } else {
+            this.notify(`Не удалось обновить задачу: ${error.message}`);
+          }
+        } finally {
+          this.taskBusy = '';
+        }
+      },
+      navigate(hash, replace = false) {
+        if (location.hash === hash) {
+          this.applyRoute();
+          return;
+        }
+        history[replace ? 'replaceState' : 'pushState']({}, '', hash);
+        this.applyRoute();
+      },
+      applyRoute() {
+        const route = OpenSpecUiCore.parseRoute(location.hash);
+        this.view = route.view;
+        this.open = route.change || null;
+        this.tab = route.tab;
+        this.activeSpec = route.spec;
+        this.requirement = route.requirement;
+        this.scenario = route.scenario;
+        this.routeError = '';
+        if (this.loaded && this.open && !this.cur) {
+          if (this.detailError && this.detailErrorId === this.open) {
+            this.routeError = `Изменение «${this.open}» не найдено.`;
+            this.open = null;
+          } else {
+            this.loadChangeDetails(this.open);
+          }
+        }
+        if (this.loaded && this.cur && !this.cur.arts.some((a) => a.key === this.tab)) {
+          this.routeError = `Вкладка «${this.tab}» отсутствует в схеме ${this.cur.schema}.`;
+          this.tab = this.cur.arts[0]?.key || 'proposal';
+        }
+        if (this.loaded && this.view === 'specs' && this.activeSpec && !this.specs.some((s) => s.cap === this.activeSpec)) {
+          this.routeError = `Спецификация «${this.activeSpec}» не найдена.`;
+        }
+        document.body.style.overflow = this.open ? 'hidden' : '';
+        if (this.loaded && this.open && this.cur) this.loadChangeDetails(this.open);
+        if (this.loaded && this.view === 'coverage') this.loadCoverage();
+        if (this.loaded && this.view === 'specs') {
+          const cap = this.activeSpec || this.specs[0]?.cap;
+          if (cap) this.loadSpecDetails(cap);
+        }
+        this.$nextTick(() => {
+          document.querySelectorAll('.route-target').forEach((el) => el.classList.remove('route-target', 'ring-2', 'ring-accent'));
+          if (this.requirement) {
+            const scenarioSuffix = this.scenario ? `-s-${this.scenario.slice(1)}` : '';
+            const target = document.getElementById(`r-${this.requirement.slice(1)}${scenarioSuffix}`);
+            if (target) {
+              target.classList.add('route-target', 'ring-2', 'ring-accent');
+              target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+          }
+        });
+      },
+      setView(view) {
+        if (view === 'specs') this.navigate(OpenSpecUiCore.specRoute(this.activeSpec || this.specs[0]?.cap || ''));
+        else this.navigate(`#view=${view}`);
+      },
+      cycleView(delta) {
+        const views = ['board', 'specs', 'coverage', 'validation'];
+        const next = (views.indexOf(this.view) + delta + views.length) % views.length;
+        this.setView(views[next]);
+      },
+      openSpec(cap) {
+        this.navigate(OpenSpecUiCore.specRoute(cap));
+        window.scrollTo({ top: 0 });
+      },
+      goRequirement(number) {
+        if (this.spec) this.navigate(OpenSpecUiCore.specRoute(this.spec.cap, `R${number}`));
+      },
+      openChange(id) {
+        this.lastFocus = document.activeElement;
+        this.specFile = 0;
+        this.navigate(OpenSpecUiCore.changeRoute(id));
+        this.$nextTick(() => this.$refs.dialog?.querySelector('button')?.focus());
       },
       close() {
-        this.open = null;
-        document.body.style.overflow = '';
+        const target = this.lastFocus;
+        this.navigate('#view=board');
+        this.$nextTick(() => target?.isConnected && target.focus());
+      },
+      moveTab(index, delta) {
+        if (!this.cur?.arts.length) return;
+        const next = (index + delta + this.cur.arts.length) % this.cur.arts.length;
+        this.setTab(this.cur.arts[next].key);
+        this.$nextTick(() => document.querySelector(`[data-art-tab="${next}"]`)?.focus());
+      },
+      trapFocus(event) {
+        const focusable = [...this.$refs.dialog.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex="0"]')]
+          .filter((el) => el.offsetParent !== null);
+        if (!focusable.length) return;
+        const first = focusable[0];
+        const last = focusable.at(-1);
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
       },
       setTab(k) {
-        this.tab = k;
         this.specFile = 0;
+        if (this.cur) this.navigate(OpenSpecUiCore.changeRoute(this.cur.id, k));
         this.$nextTick(() => this.$refs.dlgBody && (this.$refs.dlgBody.scrollTop = 0));
       },
       get tabHTML() {
         const c = this.cur;
         if (!c) return '';
+        if (!this.changeDetails[c.folder]) {
+          if (this.detailError && this.detailErrorId === c.folder) {
+            return `<div class="empty"><p>Не удалось загрузить документ: ${esc(this.detailError)}</p><button type="button" class="mt-3 rounded-lg border border-line px-3 py-2" data-retry-change="${esc(c.folder)}">Повторить</button></div>`;
+          }
+          return '<div class="empty"><p>Загрузка документов изменения…</p></div>';
+        }
         const a = c.arts.find((x) => x.key === this.tab);
         const path = (p) => `<div class="mb-5 flex items-center gap-1.5 font-mono text-[12px] text-muted">${icon('file', 'h-3.5 w-3.5')}<span class="break-all">${c.dirPath}/${p}</span></div>`;
         if (this.tab === 'specs') {
           const f = c.specFiles[this.specFile];
-          return f ? path(`specs/${f.cap}/spec.md`) + `<div class="max-w-[860px]">${renderSpecBody(parseSpec(f.src), '')}</div>` : emptyState(a);
+          const mainLink = f && this.specs.some((s) => s.cap === f.cap)
+            ? `<button type="button" class="mb-4 rounded-lg border border-line px-2.5 py-1.5 text-[11.5px] text-accent" data-open-spec="${esc(f.cap)}">Открыть основную спецификацию ${esc(f.cap)}</button>`
+            : '';
+          return f ? path(`specs/${f.cap}/spec.md`) + mainLink + `<div class="max-w-[860px]">${renderSpecBody(parseSpec(f.src), '')}</div>` : emptyState(a);
         }
         const src = c.files[this.tab];
         if (!src) return emptyState(a);
-        if (this.tab === 'tasks') return path('tasks.md') + renderTasks(c);
+        if (this.tab === 'tasks') return path('tasks.md') + renderTasks(c, this.taskFilter, this.taskBusy);
         return path(a.file) + `<div class="md">${md(src)}</div>`;
       },
 
@@ -861,9 +1830,15 @@
       },
       onKey(e) {
         const typing = /INPUT|TEXTAREA/.test(document.activeElement?.tagName);
-        if (e.key === '/' && !typing) { e.preventDefault(); this.$refs.search.focus(); }
+        if (e.key === 'F1') {
+          e.preventDefault();
+          this.showContextHelp(helpTopicForElement(document.activeElement, this.view), document.activeElement);
+        } else if (e.key === '/' && !typing) { e.preventDefault(); this.$refs.search.focus(); }
         else if (e.key === 'Escape') {
-          if (this.open) this.close();
+          if (this.helpDrawer) this.closeHelp();
+          else if (this.helpPopup) this.closeContextHelp();
+          else if (this.showCreate) this.showCreate = false;
+          else if (this.open) this.close();
           else if (typing) document.activeElement.blur();
         }
       },
