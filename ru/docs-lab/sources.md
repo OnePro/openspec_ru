@@ -20,7 +20,8 @@
 | editing-changes.md | `guides/change-course.md` |
 | team-workflow.md | `guides/teams.md` |
 | examples.md | отложено: заготовка `guides/examples.md` не включается в оглавление и конфигурацию синхронизации, пока не появятся реальные заархивированные изменения (см. TODO в README) |
-| customization.md | `customize/project-config.md` + `customize/schemas.md` + `customize/overview.md` (последовательность решений) · поля schema.yaml — в `reference/schemas/schema-yaml.md` |
+| community.md | `community/index.md` (проекты с открытым исходным кодом и рекомендации по отправке) |
+| customization.md | `customize/project-config.md` + `customize/schemas.md` + `customize/overview.md` (последовательность решений) · поля schema.yaml — в `reference/schemas/schema-yaml.md` · каталог сообщества — в `community/index.md` |
 | multi-language.md | `customize/project-config.md` §context, примечание «Другой язык» |
 | stores-beta/user-guide.md | `multi-repo/stores.md` · раздел о рабочих наборах — в `multi-repo/worksets.md` |
 | commands.md | `reference/skills.md` (устаревший раздел `/openspec:*` удалён) |
@@ -41,5 +42,5 @@
 
 В `website/docs.sync.config.mjs` укажите этот каталог, добавьте перенаправления со старых адресов на новые в
 `website/public/_redirects` и проверьте `llms.txt` / `llms-full.txt` /
-маршруты Markdown для отдельных страниц. `docs/` остаётся на месте без изменений. Сайт просто
-перестаёт его читать.
+маршруты Markdown для отдельных страниц. `docs/` остаётся на месте. Перенесённые каталоги сообщества содержат ссылки на новое
+место; остальные устаревшие страницы остаются без изменений. Сайт больше их не читает.

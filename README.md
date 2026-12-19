@@ -1,6 +1,6 @@
 # openspec_ru
 
-Русскоязычный перевод [OpenSpec](https://github.com/Fission-AI/OpenSpec) — AI-скиллов, slash-команд, схем артефактов и встроенной веб-панели спецификаций, — привязанный к конкретной версии оригинала (`v1.16.0`), с автоматическим обнаружением дрейфа апстрима.
+Русскоязычный перевод [OpenSpec](https://github.com/Fission-AI/OpenSpec) — AI-скиллов (включая роутер `/openspec`), схем артефактов, документации и встроенной веб-панели спецификаций, — привязанный к конкретной версии оригинала (`v2.4.1`), с автоматическим обнаружением дрейфа апстрима.
 
 **Сайт с переведённой документацией: https://openspec-ru.pages.dev** (начните с [/docs/ru](https://openspec-ru.pages.dev/docs/ru) — обзор и установка за 4 шага).
 
@@ -20,30 +20,36 @@
 В корне вашего Git-репозитория (если `.git` отсутствует, команда заблокирует выполнение):
 
 ```sh
-# 1. Установите штатный CLI OpenSpec один раз на компьютер (если ещё не установлен)
-npm install -g @fission-ai/openspec@1.16
+# 1. Установите штатный CLI OpenSpec 2.4.x один раз на компьютер (Node.js 22.20.0+ для npm)
+npm install -g @fission-ai/openspec@2.4
 
 # 2. Инициализируйте проект и сразу примените русский перевод одной командой
-npx --yes github:OnePro/openspec_ru#v1.16.0 init
-# или неинтерактивно (например, для Claude Code, Cursor, Pi или всех инструментов):
-npx --yes github:OnePro/openspec_ru#v1.16.0 init --tools claude
+npx --yes github:OnePro/openspec_ru#v2.4.1 init
+# или неинтерактивно (глобально по умолчанию, или --scope project чтобы держать скиллы в репо):
+npx --yes github:OnePro/openspec_ru#v2.4.1 init --tools claude
+npx --yes github:OnePro/openspec_ru#v2.4.1 init --scope project --tools claude
 ```
 
 Что делает команда за один шаг:
 - проверяет наличие `.git` в папке;
-- запускает штатный `openspec init`;
-- переводит созданные `SKILL.md` и slash-команды всех выбранных инструментов на русский язык;
-- устанавливает русскую схему `openspec/schemas/spec-driven/` и языковой контекст `Language: Russian` в `openspec/config.yaml`;
-- добавляет бонусный скилл **`openspec-ui`** (чтобы можно было сказать агенту в чате *«открой спеки»*) и прописывает команду `openspec-ru` в `PATH`.
+- запускает штатный `openspec init` (в OpenSpec 2.x скиллы по умолчанию ставятся глобально в `~/.agents/skills/` или проектно в `.agents/skills/` со ссылками в каталоги инструментов);
+- переводит все установленные скиллы (включая роутер `/openspec` с `references/*.md`) на русский язык, аккуратно дедуплицируя симлинки;
+- устанавливает русскую схему `openspec/schemas/spec-driven/` (если в `openspec/config.yaml` не активен `preset:`) и языковой контекст `Language: Russian` в `openspec/config.yaml`;
+- добавляет бонусный скилл **`openspec-ui`** (чтобы можно было сказать агенту в чате *«открой спеки»* или вызвать `/openspec-ui`) и прописывает команду `openspec-ru` в `PATH`.
 
-### 2. Перевод уже существующего проекта (`apply`)
+> Если вы всё ещё используете OpenSpec 1.x с `/opsx:*`, закрепите релиз `#v1.16.0` и для `update` передавайте `OPENSPEC_RU_OFFLINE=1` (чтобы не подтягивать ветку 2.x): `OPENSPEC_RU_OFFLINE=1 npx --yes github:OnePro/openspec_ru#v1.16.0 apply`.
 
-Если `openspec init` в проекте уже выполнялся ранее:
+### 2. Перевод уже существующих скиллов и проекта (`apply`)
+
+Если `openspec init` уже выполнялся ранее:
 
 ```sh
-npx --yes github:OnePro/openspec_ru#v1.16.0 apply
+npx --yes github:OnePro/openspec_ru#v2.4.1 apply
 # или, если openspec-ru уже установлен:
 openspec-ru apply
+# управление областью применения (auto | global | project | all):
+openspec-ru apply --scope global
+openspec-ru apply --scope project
 ```
 
 Для предпросмотра без записи на диск используйте `--dry-run`:
@@ -52,20 +58,22 @@ openspec-ru apply
 openspec-ru apply --dry-run
 ```
 
-### 3. Обновление до новой версии (`update`)
+### 3. Безопасное обновление до новой версии (`update`)
 
-Когда выходит новая версия `openspec_ru` или обновляется сам CLI `@fission-ai/openspec` / список инструментов в проекте, выполните в корне репозитория:
+Когда выходит новая версия `openspec_ru` или обновляется сам CLI `@fission-ai/openspec`, выполните:
 
 ```sh
 openspec-ru update
 # или через npx (с обходом локального кэша npx):
-npx --yes github:OnePro/openspec_ru#v1.16.0 update
+npx --yes github:OnePro/openspec_ru#v2.4.1 update
 ```
 
 Команда сама:
-1. запускает штатный `openspec update` (подтягивая новые воркфлоу профиля и инструменты);
-2. скачивает свежий бандл `openspec_ru` напрямую с GitHub в `~/.openspec-ru/runtime`;
-3. накатывает русские версии всех скиллов, команд и схем поверх.
+1. сверяет SHA-256 всех установленных скиллов (глобальных и проектных) с известными EN/RU-отпечатками и проверяет отсутствие legacy-файлов v1 (`/opsx:*`) — если найдены ваши ручные правки или legacy-файлы, останавливается и перечисляет пути (переопределить можно флагом `--force`, при этом правки будут перезаписаны);
+2. подтягивает свежий бандл совместимой мажорной ветки `openspec_ru` с GitHub в `~/.openspec-ru/runtime` (отключается через `OPENSPEC_RU_OFFLINE=1`);
+3. запускает штатный `openspec update --force` для обновления скиллов апстрима и накатывает русские версии скиллов и схем поверх.
+
+Для отката на английские скиллы выполните `openspec update --force`.
 
 ### 4. Веб-панель изменений и спецификаций (`start web` / «открой спеки»)
 
@@ -74,7 +82,7 @@ npx --yes github:OnePro/openspec_ru#v1.16.0 update
 **Из чата с AI-агентом:**
 Просто напишите агенту:
 > **«открой спеки»** / **«открой панель со спецификациями»** / **«покажи доску изменений»**
-> *(или вызовите `/opsx:ui` / `/openspec-ui`)*
+> *(или вызовите `/openspec-ui`)*
 
 Агент сам запустит панель в фоновом режиме (`--detach`) и пришлёт ссылку. Чтобы закрыть — скажите агенту **«закрой спеки»**.
 
@@ -111,12 +119,13 @@ openspec-ru stop web
 
 В каталоге без `openspec/` запуск веб-панели блокируется с кодом `1`.
 
-### Поддерживаемые AI-инструменты (все 44 инструмента OpenSpec)
+### Поддерживаемые AI-инструменты (OpenSpec v2.4.1)
 
-Поддерживаются **все 44 официальных инструмента** OpenSpec (`openspec init --tools all`):
+Поддерживаются все официальные AI-инструменты OpenSpec v2 (реестр извлекается автоматически из апстрима в `dist-ru/bundle-meta.json`):
+- в глобальном режиме — `~/.agents/skills/` и глобальные каталоги каждого инструмента (`~/.claude/skills/`, `~/.cursor/skills/`, `~/.copilot/skills/`, `~/.gemini/skills/` и др.);
+- в проектном режиме — общий каталог `.agents/skills/` и относительные симлинки (или копии) в каталогах инструментов (`.claude/skills/`, `.cursor/skills/`, `.github/skills/`, `.gemini/skills/`, `.pi/skills/`, `.opencode/skills/`, `.kiro/skills/` и др.).
 
-- **С русскими `SKILL.md` и slash-командами `/opsx:*`**: Claude Code (`.claude`), Cursor (`.cursor`), GitHub Copilot (`.github`), Gemini CLI (`.gemini`).
-- **С русскими `SKILL.md` (включая `openspec-ui`)**: Codex / Universal (`.agents`), Pi (`.pi`), OpenCode (`.opencode`), Cline (`.cline`), Roo Code (`.roo`), Kilo Code (`.kilocode`), Windsurf / Devin (`.devin`, `.windsurf`), Amazon Q (`.amazonq`), Kimi Code (`.kimi-code`), Continue (`.continue`), Augment / Auggie (`.augment`), Trae (`.trae`), Warp (`.warp`), Qwen Code (`.qwen`), Rovo Dev (`.rovodev`), SourceCraft (`.codeassistant`), Junie (`.junie`), Kiro (`.kiro`), Zed (`.agents`), Oh My Pi (`.omp`), Mistral Vibe (`.vibe`), Factory Droid (`.factory`), ForgeCode (`.forge`), Crush (`.crush`), DeepSeek Harness (`.dsh`), GigaCode (`.gigacode`), Grok Build (`.grok`), Hermes Agent (`.hermes`), iFlow (`.iflow`), Lingma (`.lingma`), Qoder (`.qoder`), Veai (`.veai`), ZCode (`.zcode`), AtomCode (`.atomcode`), IBM Bob (`.bob`), CodeArts (`.codeartsdoer`), CodeBuddy (`.codebuddy`), Code Studio (`.codestudio`), Command Code (`.commandcode`), CoStrict (`.cospec`), EasyCode (`.easycode`), GSD (`.gsd`).
+> В OpenSpec 2.0 slash-команды `/opsx:*` и поддержка Amazon Q Developer удалены (вместо Amazon Q рекомендуется Kiro). При обнаружении старых `/opsx:*` или `.amazonq/` патчер выводит предупреждение с инструкцией миграции и не изменяет эти файлы.
 
 ---
 
@@ -125,15 +134,15 @@ openspec-ru stop web
 Перевод привязан к релизу апстрима из `upstream.json`:
 
 - репозиторий: `Fission-AI/OpenSpec`
-- тег: `v1.16.0`
-- commit: `27c0515724decc633818c735ee596481eec78a8b`
+- тег: `v2.4.1`
+- commit: `288182470c89874d098609396b98ce129ff4d4ab`
 
 Поднятие привязки — осознанное действие: обновить `upstream.json` → `npm run drift:check` → волна перепереводов по отчёту.
 
 ## Структура репозитория
 
 - `ru/` — дерево-зеркало апстрима с переводами (`src/core/templates/`, `schemas/`, `docs-lab/`, `website-strings/`, `meta/`).
-- `dist-ru/` — собранный русскоязычный бандл артефактов (`skills/`, `tool-skills/`, `commands/`, `schemas/` и `bundle-meta.json`).
+- `dist-ru/` — собранный русскоязычный бандл артефактов v2 (`skills/`, `schemas/` и `bundle-meta.json` с отпечатками и реестром инструментов).
 - `tools/apply/` — CLI и ядро патчера (`openspec-ru init | update | apply | start web | stop web`).
 - `tools/web/` — локальный HTTP + SSE сервер и интерфейс веб-панели (`scanner.mjs`, `server.mjs`, `ui.html`, `ui-skill-template.mjs`).
 - `manifest.json` — реестр всех переводимых файлов: EN-путь, RU-путь, `base_blob_sha`, статус (`pending`/`machine`/`reviewed`), зона.

@@ -1,35 +1,56 @@
 {
   "upstream": {
     "repo": "Fission-AI/OpenSpec",
-    "tag": "v1.15.0",
-    "commit": "8e0288df12d401b0e183e2f47254d22528c1dffb"
+    "tag": "v2.4.1",
+    "commit": "288182470c89874d098609396b98ce129ff4d4ab"
   },
   "entries": [
     {
+      "en": "docs-lab/community/index.md",
+      "ru": "ru/docs-lab/community/index.md",
+      "base_blob_sha": "5c93ad9f1e47c963d48dbf4d6b4c71b9d30744ed",
+      "status": "reviewed",
+      "area": "docs-lab"
+    },
+    {
+      "en": "docs-lab/customize/lifecycle-actions.md",
+      "ru": "ru/docs-lab/customize/lifecycle-actions.md",
+      "base_blob_sha": "2c12f18b23dc017911e319227d1563b5adede688",
+      "status": "reviewed",
+      "area": "docs-lab"
+    },
+    {
       "en": "docs-lab/customize/overview.md",
       "ru": "ru/docs-lab/customize/overview.md",
-      "base_blob_sha": "203000ac136154c60c0a23e6b160106c1e7239cb",
+      "base_blob_sha": "4813b928b49574c422b01fa130f2ff49eadbab79",
+      "status": "reviewed",
+      "area": "docs-lab"
+    },
+    {
+      "en": "docs-lab/customize/presets.md",
+      "ru": "ru/docs-lab/customize/presets.md",
+      "base_blob_sha": "b760ea0458ebde97e74cf38b1980b26c180173d4",
       "status": "reviewed",
       "area": "docs-lab"
     },
     {
       "en": "docs-lab/customize/profiles.md",
       "ru": "ru/docs-lab/customize/profiles.md",
-      "base_blob_sha": "45406bbe7805f128bd5f7bdbc5c08f5e653a0349",
+      "base_blob_sha": "675f419a01a6ccf97a062a99be501cd333da4c5e",
       "status": "reviewed",
       "area": "docs-lab"
     },
     {
       "en": "docs-lab/customize/project-config.md",
       "ru": "ru/docs-lab/customize/project-config.md",
-      "base_blob_sha": "2226ac035e92aff4cbcd33b5e62e418436fc3272",
+      "base_blob_sha": "2114c2c8cdb2dd85ba26928357c963e3d618b66a",
       "status": "reviewed",
       "area": "docs-lab"
     },
     {
       "en": "docs-lab/customize/schemas.md",
       "ru": "ru/docs-lab/customize/schemas.md",
-      "base_blob_sha": "9bf70f706c12f4459fa11e7733fd37c0c5d64501",
+      "base_blob_sha": "37b426ac7d20651039713791a7e1d6549fcbfa44",
       "status": "reviewed",
       "area": "docs-lab"
     },
@@ -83,6 +104,13 @@
       "area": "docs-lab"
     },
     {
+      "en": "docs-lab/guides/presets.md",
+      "ru": "ru/docs-lab/guides/presets.md",
+      "base_blob_sha": "de78c1433b4448b75471c8c7470b0cea1de4ec90",
+      "status": "reviewed",
+      "area": "docs-lab"
+    },
+    {
       "en": "docs-lab/guides/review-the-plan.md",
       "ru": "ru/docs-lab/guides/review-the-plan.md",
       "base_blob_sha": "4623d9b55524493696b535e6c52de533a67e5267",
@@ -99,7 +127,7 @@
     {
       "en": "docs-lab/help/faq.md",
       "ru": "ru/docs-lab/help/faq.md",
-      "base_blob_sha": "064e018c601ab383e1ac48960ea96b388d784a63",
+      "base_blob_sha": "24c9018e8de149f8c7dc44aad8215e81e19eebc7",
       "status": "reviewed",
       "area": "docs-lab"
     },
@@ -118,16 +146,30 @@
       "area": "docs-lab"
     },
     {
+      "en": "docs-lab/help/upgrade-to-2-1.md",
+      "ru": "ru/docs-lab/help/upgrade-to-2-1.md",
+      "base_blob_sha": "b5893797b9289a73f33abc366bc43d42b38f77e9",
+      "status": "reviewed",
+      "area": "docs-lab"
+    },
+    {
+      "en": "docs-lab/help/upgrade-to-2.md",
+      "ru": "ru/docs-lab/help/upgrade-to-2.md",
+      "base_blob_sha": "7c2e1559e8b35659ff2ed38aa83bba2a5fccbe06",
+      "status": "reviewed",
+      "area": "docs-lab"
+    },
+    {
       "en": "docs-lab/message-map.md",
       "ru": "ru/docs-lab/message-map.md",
-      "base_blob_sha": "b7fb74f6ddd1e9fdbd915832a0f5049c81671861",
+      "base_blob_sha": "deef4ff58a1283d2389cf180fe91644fc79f2a74",
       "status": "reviewed",
       "area": "docs-lab"
     },
     {
       "en": "docs-lab/multi-repo/stores.md",
       "ru": "ru/docs-lab/multi-repo/stores.md",
-      "base_blob_sha": "e15b24f53fbb58522ccf7fea9be7fc3e953f15e5",
+      "base_blob_sha": "bf53b4799c46da830995e6864e3bf4b2eab49e55",
       "status": "reviewed",
       "area": "docs-lab"
     },
@@ -141,14 +183,14 @@
     {
       "en": "docs-lab/Notes.md",
       "ru": "ru/docs-lab/Notes.md",
-      "base_blob_sha": "f4217fbf522ab0745fe007540c4d5ca129696f3d",
+      "base_blob_sha": "2a01da45ee326169b06eb694d971cc05f975737f",
       "status": "reviewed",
       "area": "docs-lab"
     },
     {
       "en": "docs-lab/README.md",
       "ru": "ru/docs-lab/README.md",
-      "base_blob_sha": "86190e96aecc34d59dbe95b49cadf0f2a10ade57",
+      "base_blob_sha": "0864545c28152f07d3aba75c47260c4ab0e73f4b",
       "status": "reviewed",
       "area": "docs-lab"
     },
@@ -176,42 +218,42 @@
     {
       "en": "docs-lab/reference/cli.md",
       "ru": "ru/docs-lab/reference/cli.md",
-      "base_blob_sha": "82b4c352eebadc2fce40d5cabf5678a47a736122",
+      "base_blob_sha": "fc0aaec2a36c67005c4c848ea6de146cfef64de4",
       "status": "reviewed",
       "area": "docs-lab"
     },
     {
       "en": "docs-lab/reference/configuration/change-metadata.md",
       "ru": "ru/docs-lab/reference/configuration/change-metadata.md",
-      "base_blob_sha": "d81025cae4da530014adc33e9dcac3103533c03f",
+      "base_blob_sha": "12febd62bdfacfbb4cf16437cd5b95397f97ec65",
       "status": "reviewed",
       "area": "docs-lab"
     },
     {
       "en": "docs-lab/reference/configuration/config-json.md",
       "ru": "ru/docs-lab/reference/configuration/config-json.md",
-      "base_blob_sha": "44284080918659daa68cfcec16bdf6eb1925144f",
+      "base_blob_sha": "22a9b356882ca827bcb2bac38566ffd753a312ee",
       "status": "reviewed",
       "area": "docs-lab"
     },
     {
       "en": "docs-lab/reference/configuration/config-yaml.md",
       "ru": "ru/docs-lab/reference/configuration/config-yaml.md",
-      "base_blob_sha": "197f871703cba6fa1a960eeb44628cc600928ea0",
+      "base_blob_sha": "6af8033ed9a6cb0053796d767d910dd3c57c7d30",
       "status": "reviewed",
       "area": "docs-lab"
     },
     {
       "en": "docs-lab/reference/configuration/environment-variables.md",
       "ru": "ru/docs-lab/reference/configuration/environment-variables.md",
-      "base_blob_sha": "dc1c608ef8778987566f6cc627c28d74359b288f",
+      "base_blob_sha": "1398a87c94399ae9b30460a9d01de9f89f512dd1",
       "status": "reviewed",
       "area": "docs-lab"
     },
     {
       "en": "docs-lab/reference/configuration/index.md",
       "ru": "ru/docs-lab/reference/configuration/index.md",
-      "base_blob_sha": "e196b9b87a4daf5734b267a5a04752365a3c6855",
+      "base_blob_sha": "f0b97b71fd5a8991e1e59c168a88bc090c1af4b2",
       "status": "reviewed",
       "area": "docs-lab"
     },
@@ -225,7 +267,7 @@
     {
       "en": "docs-lab/reference/glossary.md",
       "ru": "ru/docs-lab/reference/glossary.md",
-      "base_blob_sha": "a4c1c74be4859f7f5368cb37fc551df374bc098c",
+      "base_blob_sha": "f715b281e26d0ac0d84fc1946acb3d97ec2f7efa",
       "status": "reviewed",
       "area": "docs-lab"
     },
@@ -239,7 +281,7 @@
     {
       "en": "docs-lab/reference/schemas/schema-yaml.md",
       "ru": "ru/docs-lab/reference/schemas/schema-yaml.md",
-      "base_blob_sha": "6dc14fe266c068f9c42640304a1ec8bcac62e232",
+      "base_blob_sha": "8a0f8b183c176d72e245269791a2a0ebfc3bf1ee",
       "status": "reviewed",
       "area": "docs-lab"
     },
@@ -253,28 +295,28 @@
     {
       "en": "docs-lab/reference/skills.md",
       "ru": "ru/docs-lab/reference/skills.md",
-      "base_blob_sha": "29088deaa9752f4704b7a9e238d63ecd82797831",
+      "base_blob_sha": "ad1139b074b131100fb9ca9258310b85314a7fdb",
       "status": "reviewed",
       "area": "docs-lab"
     },
     {
       "en": "docs-lab/reference/supported-tools.md",
       "ru": "ru/docs-lab/reference/supported-tools.md",
-      "base_blob_sha": "50595efba523b0af8bb0267b913f1959902d3a0c",
+      "base_blob_sha": "8db77d3d13a81b8c23ebb51cb5055ab2063b4dbf",
       "status": "reviewed",
       "area": "docs-lab"
     },
     {
       "en": "docs-lab/sources.md",
       "ru": "ru/docs-lab/sources.md",
-      "base_blob_sha": "f915a8ac86f4f8ee7308a47dc1c76f39a1529a6d",
+      "base_blob_sha": "b92de9f96423545ecfa3a42adfaa8bb0c51271dd",
       "status": "reviewed",
       "area": "docs-lab"
     },
     {
       "en": "docs-lab/start/installation.md",
       "ru": "ru/docs-lab/start/installation.md",
-      "base_blob_sha": "9d10f1150c1760ba2ae521264f089beb177be10c",
+      "base_blob_sha": "f3bdc3beb2e4bc7749202b919db69cfcfe1b5211",
       "status": "reviewed",
       "area": "docs-lab"
     },
@@ -288,28 +330,28 @@
     {
       "en": "docs-lab/start/quickstart.md",
       "ru": "ru/docs-lab/start/quickstart.md",
-      "base_blob_sha": "90c4e28989c007460f663b5d5b6e7f739e1ef743",
+      "base_blob_sha": "bbc41e63324c7e716ed6b8ac2afccbf97e2b205d",
       "status": "reviewed",
       "area": "docs-lab"
     },
     {
       "en": "docs-lab/start/setup.md",
       "ru": "ru/docs-lab/start/setup.md",
-      "base_blob_sha": "668e03790d79941ae1f333902330befd6d21978e",
+      "base_blob_sha": "e412bcb01fc533e0a52fdfae5d73651f5b5fda8e",
       "status": "reviewed",
       "area": "docs-lab"
     },
     {
       "en": "install.md",
       "ru": "ru/meta/install.md",
-      "base_blob_sha": "77b6c60aaf32c08a9e9f28901f0627073a1b4380",
+      "base_blob_sha": "4c732d278a48a58153ecc3e333036669c7e0014f",
       "status": "reviewed",
       "area": "meta"
     },
     {
       "en": "README.md",
       "ru": "ru/meta/README.md",
-      "base_blob_sha": "7b8da04ac27fb1fa5a9578303873559e0c1b6ad2",
+      "base_blob_sha": "2b0de6a451eada6930a01a7f2cf63d863e5759db",
       "status": "reviewed",
       "area": "meta"
     },
@@ -356,58 +398,58 @@
       "area": "templates"
     },
     {
-      "en": "src/core/templates/optional-workflow.ts",
-      "ru": "ru/src/core/templates/optional-workflow.ts",
-      "base_blob_sha": "d40bc66ddd4e006780af9add36e415874e881d69",
-      "status": "reviewed",
-      "area": "templates"
-    },
-    {
       "en": "src/core/templates/skill-templates.ts",
       "ru": "ru/src/core/templates/skill-templates.ts",
-      "base_blob_sha": "041c0331c728a9f6dc8d6dbcc892be45b96fcf68",
+      "base_blob_sha": "0b8a3e729b93e76818c1db9ebbec467198bc8a41",
       "status": "reviewed",
       "area": "templates"
     },
     {
       "en": "src/core/templates/types.ts",
       "ru": "ru/src/core/templates/types.ts",
-      "base_blob_sha": "2c5ebb715cea0082e22cfd94e09f3764c24fad3c",
+      "base_blob_sha": "4546ed01fb59d739c775e894fd8a3db1cad5ff6b",
       "status": "reviewed",
       "area": "templates"
     },
     {
       "en": "src/core/templates/workflows/apply-change.ts",
       "ru": "ru/src/core/templates/workflows/apply-change.ts",
-      "base_blob_sha": "087911b0bd416983dd4d1c3eca94dac43bdeb777",
+      "base_blob_sha": "e09700109830f1e8c73e38a6091391ad4c8baad0",
       "status": "reviewed",
       "area": "templates"
     },
     {
       "en": "src/core/templates/workflows/archive-change.ts",
       "ru": "ru/src/core/templates/workflows/archive-change.ts",
-      "base_blob_sha": "921cd14c6a5c1f7f47cc95bd2d1fb8de3eaa9922",
+      "base_blob_sha": "da91bb8c1d84522ecdced53e39d283bab9a9300b",
       "status": "reviewed",
       "area": "templates"
     },
     {
       "en": "src/core/templates/workflows/bulk-archive-change.ts",
       "ru": "ru/src/core/templates/workflows/bulk-archive-change.ts",
-      "base_blob_sha": "fae4f202023cabcdabff39600d479a9c59b6c823",
+      "base_blob_sha": "89b5e71006d28d69ba5ff985e547260ec9dd5cea",
       "status": "reviewed",
       "area": "templates"
     },
     {
       "en": "src/core/templates/workflows/continue-change.ts",
       "ru": "ru/src/core/templates/workflows/continue-change.ts",
-      "base_blob_sha": "f6df7aac77fbdba213df1f20203dbba6b4887f44",
+      "base_blob_sha": "b6808a36f882e0a29c58064b470eb4352b4e637a",
+      "status": "reviewed",
+      "area": "templates"
+    },
+    {
+      "en": "src/core/templates/workflows/create-checkpoint.ts",
+      "ru": "ru/src/core/templates/workflows/create-checkpoint.ts",
+      "base_blob_sha": "f9b816b140628d295ea14fb758254a59053f6ece",
       "status": "reviewed",
       "area": "templates"
     },
     {
       "en": "src/core/templates/workflows/explore.ts",
       "ru": "ru/src/core/templates/workflows/explore.ts",
-      "base_blob_sha": "92fd1aee705cb629f930ec760bfcc3f11652a805",
+      "base_blob_sha": "41df0224d86e243cc5be66f3db254d265bc2d2de",
       "status": "reviewed",
       "area": "templates"
     },
@@ -421,42 +463,56 @@
     {
       "en": "src/core/templates/workflows/ff-change.ts",
       "ru": "ru/src/core/templates/workflows/ff-change.ts",
-      "base_blob_sha": "a56ed042bbb74039028bf0bfa85e72ab615522ce",
+      "base_blob_sha": "e9c211e36d7dc8abd7cbfd3397408b29d80e1bc3",
       "status": "reviewed",
       "area": "templates"
     },
     {
       "en": "src/core/templates/workflows/new-change.ts",
       "ru": "ru/src/core/templates/workflows/new-change.ts",
-      "base_blob_sha": "fee477ea8a15223f09bb074da8a8e17c3974afdc",
+      "base_blob_sha": "42a822cd4cede88ebc008bfdf371e2b52d2b512d",
       "status": "reviewed",
       "area": "templates"
     },
     {
       "en": "src/core/templates/workflows/onboard.ts",
       "ru": "ru/src/core/templates/workflows/onboard.ts",
-      "base_blob_sha": "851565a1741ea20297b058e42a0ca7ece3e65a20",
+      "base_blob_sha": "48ec8a1194407a40594561dccc78f5ff0861df38",
+      "status": "reviewed",
+      "area": "templates"
+    },
+    {
+      "en": "src/core/templates/workflows/project-config.ts",
+      "ru": "ru/src/core/templates/workflows/project-config.ts",
+      "base_blob_sha": "c4e69b470392941f10f43dda2dea3f7b2e76113c",
       "status": "reviewed",
       "area": "templates"
     },
     {
       "en": "src/core/templates/workflows/project-root.ts",
       "ru": "ru/src/core/templates/workflows/project-root.ts",
-      "base_blob_sha": "28158442109b799154d51b6084c1822db101b02c",
+      "base_blob_sha": "28f39175ace9350a13c0b8730f3de7e6fe8ae9c7",
       "status": "reviewed",
       "area": "templates"
     },
     {
       "en": "src/core/templates/workflows/propose.ts",
       "ru": "ru/src/core/templates/workflows/propose.ts",
-      "base_blob_sha": "eb6810af1d81b02a981d7d12c25ab198e33ec623",
+      "base_blob_sha": "f1ee2f0ad8f8f55b186049e4238a054432b37400",
+      "status": "reviewed",
+      "area": "templates"
+    },
+    {
+      "en": "src/core/templates/workflows/router.ts",
+      "ru": "ru/src/core/templates/workflows/router.ts",
+      "base_blob_sha": "e93bd12cb0a715323f774d6dd525572f68e2fec7",
       "status": "reviewed",
       "area": "templates"
     },
     {
       "en": "src/core/templates/workflows/store-selection.ts",
       "ru": "ru/src/core/templates/workflows/store-selection.ts",
-      "base_blob_sha": "dfa132c3e5de3f6c85ca266f886bc4fa3e0fa6c5",
+      "base_blob_sha": "ff070c6121683c2dcf5b37786bfb007d501f6820",
       "status": "reviewed",
       "area": "templates"
     },
@@ -470,14 +526,14 @@
     {
       "en": "src/core/templates/workflows/update-change.ts",
       "ru": "ru/src/core/templates/workflows/update-change.ts",
-      "base_blob_sha": "43f1496678405aba698b387b5e69b6bb3cb03a2f",
+      "base_blob_sha": "ab34a5786c5def8ed0fc94a48bec73fcda502c39",
       "status": "reviewed",
       "area": "templates"
     },
     {
       "en": "src/core/templates/workflows/verify-change.ts",
       "ru": "ru/src/core/templates/workflows/verify-change.ts",
-      "base_blob_sha": "cc03e9a02853c6f6f506930b8772e290b0a6b91b",
+      "base_blob_sha": "2545f2eec6496e5d8705e7cde777678372fd7faa",
       "status": "reviewed",
       "area": "templates"
     },

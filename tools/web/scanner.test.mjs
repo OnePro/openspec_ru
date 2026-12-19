@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { REPO_ROOT } from '../apply/index.mjs';
+import { basename, dirname, join, resolve } from 'node:path';
+import { REPO_ROOT, readBundleMeta } from '../apply/index.mjs';
 import { scanOpenspecProject, summarizeTasksMarkdown } from './scanner.mjs';
 
 function withTempDir(fn) {
@@ -91,7 +91,7 @@ test('1.1 scanner: читает пустой черновик с .openspec.yaml,
     mkdirSync(resolve(dir, 'openspec/changes/random-empty-folder'), { recursive: true });
 
     const state = scanOpenspecProject(dir);
-    assert.equal(state.bundleVersion, 'v1.16.0');
+    assert.equal(state.bundleVersion, readBundleMeta().bundleVersion);
 
     // Проверка спецификаций и POSIX-путей
     assert.deepEqual(
@@ -249,8 +249,8 @@ test('1.1 summarizeTasksMarkdown: корректно считает чекбок
 test('1.2 scanner на реальном репозитории openspec_ru: возвращает все основные спецификации и изменения (включая архив)', () => {
   const state = scanOpenspecProject(REPO_ROOT);
 
-  assert.equal(state.repoName, 'openspec_ru');
-  assert.equal(state.bundleVersion, 'v1.16.0');
+  assert.equal(state.repoName, basename(REPO_ROOT));
+  assert.equal(state.bundleVersion, readBundleMeta().bundleVersion);
 
   const specCaps = state.specs.map((s) => s.cap);
   assert.ok(specCaps.includes('upstream-version-tracking'));

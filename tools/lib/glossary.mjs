@@ -155,7 +155,11 @@ export function maskIgnoredZones(text, { markdown = true } = {}) {
   const masked3 = masked2
     .replace(/\]\([^)]*\)/g, (s) => ' '.repeat(s.length))
     .replace(/https?:\/\/\S+/g, (s) => ' '.repeat(s.length));
-  return masked3;
+  // 6. Служебные заголовки спецификаций OpenSpec (обязаны оставаться на английском для парсера CLI).
+  const masked4 = masked3
+    .replace(/^(#{2}\s+(?:Purpose|Requirements|(?:ADDED|MODIFIED|REMOVED|RENAMED)\s+Requirements))\b/gm, (s) => ' '.repeat(s.length))
+    .replace(/^(#{3}\s+Requirement:|#{4}\s+Scenario:)/gm, (s) => ' '.repeat(s.length));
+  return masked4;
 }
 
 function lineOf(text, index) {

@@ -1,13 +1,13 @@
 # Дельта спецификации
 
-## Назначение
-<!-- New capabilities only: one or two sentences (50+ characters) on what this capability is for. Delete this section for an existing capability. -->
+## Purpose
+<!-- Только для новых возможностей: одно-два предложения (от 50 символов) о назначении этой возможности. Для существующей возможности удалите этот раздел. -->
 
-## Добавленные требования
+## ADDED Requirements
 
-### Требование: <!-- requirement name -->
-<!-- requirement text -->
+### Requirement: <!-- название требования -->
+<!-- текст требования на русском; используйте ключевые слова SHALL/MUST -->
 
-#### Сценарий: <!-- scenario name -->
-- **WHEN** <!-- condition -->
-- **THEN** <!-- expected outcome -->
+#### Scenario: <!-- название сценария -->
+- **WHEN** <!-- условие -->
+- **THEN** <!-- ожидаемый результат -->

@@ -86,11 +86,19 @@ export function frontmatterKeys(text) {
   return [...new Set(keys)].sort();
 }
 
-/** Идентификаторы /opsx:* и значения `name:` (по всему файлу, включая код). */
+/** Идентификаторы /opsx:*, скиллы v2 (/openspec*, $openspec*, /skill:openspec*) и значения `name:`. */
+const SKILL_ID_RE =
+  /(?<![A-Za-z0-9_/.:$-])(\/openspec(?:-[a-z0-9-]+)?|\$openspec(?:-[a-z0-9-]+)?|\/skill:openspec(?:-[a-z0-9-]+)?)(?![A-Za-z0-9_/.-])/g;
+
 export function identifiers(text) {
   const opsx = [...text.matchAll(/\/opsx:[a-z0-9-]+/gi)].map((m) => m[0]);
+  const skills = [...text.matchAll(SKILL_ID_RE)].map((m) => m[1]);
   const names = [...text.matchAll(/^name:\s*(\S+)/gm)].map((m) => m[1]);
-  return { opsx: [...new Set(opsx)].sort(), names: [...new Set(names)].sort() };
+  return {
+    opsx: [...new Set(opsx)].sort(),
+    skills: [...new Set(skills)].sort(),
+    names: [...new Set(names)].sort(),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -151,6 +159,7 @@ export function validateMarkdownPair(en, ru) {
   const enId = identifiers(en);
   const ruId = identifiers(ru);
   errors.push(...diffSet('идентификаторы /opsx:*', enId.opsx, ruId.opsx));
+  errors.push(...diffSet('идентификаторы скиллов', enId.skills, ruId.skills));
   errors.push(...diffSet('идентификаторы name:', enId.names, ruId.names));
   return errors;
 }
@@ -209,6 +218,10 @@ export function validateTsPair(en, ru) {
   errors.push(...diffSet('имена импортов', tsImportNames(en), tsImportNames(ru)));
   errors.push(...diffSet('имена констант', tsConstNames(en), tsConstNames(ru)));
   errors.push(...diffSet('имена экспортов', tsExportNames(en), tsExportNames(ru)));
+  const enId = identifiers(en);
+  const ruId = identifiers(ru);
+  errors.push(...diffSet('идентификаторы /opsx:*', enId.opsx, ruId.opsx));
+  errors.push(...diffSet('идентификаторы скиллов', enId.skills, ruId.skills));
   return errors;
 }
 

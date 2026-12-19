@@ -20,6 +20,8 @@ const RU_LABELS = {
   Customize: 'Настройка',
   'Multi-repo (beta)': 'Мультирепо (beta)',
   Reference: 'Справочник',
+  Upgrading: 'Обновление',
+  Community: 'Сообщество',
 };
 
 export const sections = [
@@ -35,10 +37,12 @@ export const sections = [
     ],
   },
   // Апстримовые секции следом: это перевод официальной документации OpenSpec.
-  ...upstreamSections.map((section) => ({
-    ...section,
-    label: RU_LABELS[section.label] ?? section.label,
-  })),
+  ...upstreamSections.map((section) => {
+    if (!Object.hasOwn(RU_LABELS, section.label)) {
+      throw new Error(`docs.sync.config: нет русского label для апстримовой секции «${section.label}» — добавьте в RU_LABELS`);
+    }
+    return { ...section, label: RU_LABELS[section.label] };
+  }),
 ];
 
 export const pages = [

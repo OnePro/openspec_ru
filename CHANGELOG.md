@@ -6,10 +6,10 @@
 
 Версия имеет вид `MAJOR.MINOR.PATCH`:
 
-- `MAJOR.MINOR` всегда совпадает с базовой версией оригинального OpenSpec (`Fission-AI/OpenSpec`, сейчас `1.16`, тег `v1.16.0` в `upstream.json`).
-- `PATCH` (`1.16.0`, `1.16.1`, … `1.16.9`) отражает собственные релизы `openspec_ru` внутри этой версии апстрима: перевод, патчер, веб-панель, инструменты.
+- `MAJOR.MINOR` всегда совпадает с базовой версией оригинального OpenSpec (`Fission-AI/OpenSpec`, сейчас `2.4`, тег `v2.4.1` в `upstream.json`).
+- `PATCH` (`2.4.0`, `2.4.1`, … `2.4.9`) отражает собственные релизы `openspec_ru` внутри этой версии апстрима: перевод, патчер, веб-панель, инструменты.
 
-Когда апстрим выпускает новую минорную версию (например, `1.16.0`), `openspec_ru` переходит на новую `MAJOR.MINOR` и начинает `PATCH` с нуля.
+Когда апстрим выпускает новую минорную версию (например, `2.4.0`), `openspec_ru` переходит на новую `MAJOR.MINOR` и начинает `PATCH` с нуля.
 
 ## Обязательные рубрики
 
@@ -19,6 +19,27 @@
 - `### Изменено` — изменения существующего поведения и текстов;
 - `### Исправлено` — исправления ошибок;
 - `### Синхронизация с апстримом` — что изменилось при обновлении пина на новый тег или коммит апстрима.
+
+## [2.4.1] — 2026-12-19
+
+> Базовая версия апстрима: Fission-AI/OpenSpec @ v2.4.1 (288182470c89874d098609396b98ce129ff4d4ab)
+
+### Синхронизация с апстримом
+
+- Привязка `upstream.json` обновлена с `v1.16.0` до `v2.4.1` (`288182470c89874d098609396b98ce129ff4d4ab`, 9 релизов апстрима: переход на `.agents/skills/` и удаление `/opsx:*`, глобальные скиллы, роутер `/openspec` с `references/`, lifecycle actions, presets, выделенные checkouts хранилищ).
+- Переведены 9 новых файлов (`router.ts`, `project-config.ts`, `create-checkpoint.ts`, `docs-lab/customize/{lifecycle-actions,presets}.md`, `docs-lab/guides/presets.md`, `docs-lab/help/{upgrade-to-2,upgrade-to-2-1}.md`, `docs-lab/community/index.md`) и перенесены дельты в 40 изменённых файлов; удалён `optional-workflow.ts`. Все 93 записи `manifest.json` прошли валидацию (`validate:ru`, `lint:glossary`, `drift:check`).
+
+### Добавлено
+
+- Поддержка модели OpenSpec v2 в патчере `tools/apply/`: глобальные и проектные области (`--scope auto|global|project|all`), многофайловый роутер `openspec` (`references/*.md`), дедупликация симлинков через `lstat`/`realpath`, работа на проектах с глобальными скиллами и `preset:` в `openspec/config.yaml`.
+- Безопасный `openspec-ru update`: сверка SHA-256 установленных скиллов с отпечатками EN/RU из `bundle-meta.json` и `~/.openspec-ru/state.json` (без изменения `.skill-lock.json`), защита ручных правок пользователя.
+- Копирование не-`.md` ассетов (`docs-lab/diagrams/*.svg`) и переводы новых секций (`Обновление`, `Сообщество`) в сборке русского сайта `build-website-ru.mjs`.
+- Валидатор `validate-translation.mjs` теперь проверяет сохранность идентификаторов скиллов v2 (`/openspec`, `/openspec-*`, `$openspec*`, `/skill:openspec*`).
+
+### Изменено
+
+- Канонический бандл `dist-ru/` (`bundleFormat: 2`): удалены `dist-ru/commands/` и `dist-ru/tool-skills/`; `openspec-ui` поставляется только как скилл без `/opsx:ui`; в `dist-ru/bundle-meta.json` сохраняются EN/RU-отпечатки и реестр инструментов из апстрима.
+- Расхождение мажорной версии CLI `openspec` и бандла теперь блокирует применение без флага `--allow-version-mismatch`; при наличии legacy-файлов v1 (`/opsx:*`, `.amazonq/`) выводится предупреждение с инструкцией миграции.
 
 ## [1.16.0] — 2026-11-01
 

@@ -3,22 +3,22 @@
 > Шаблон дельта-спецификации spec.md схемы spec-driven.
 
 > [!NOTE]
-> Шаблон из русского перевода openspec_ru (схема `spec-driven`, OpenSpec 1.16.0), не апстрим. Установка русских шаблонов: [Установка openspec-ru](/docs/ru/install).
+> Шаблон из русского перевода openspec_ru (схема `spec-driven`, OpenSpec 2.4.1), не апстрим. Установка русских шаблонов: [Установка openspec-ru](/docs/ru/install).
 
 ## Шаблон
 
 ```markdown
 # Дельта спецификации
 
-## Назначение
-<!-- New capabilities only: one or two sentences (50+ characters) on what this capability is for. Delete this section for an existing capability. -->
+## Purpose
+<!-- Только для новых возможностей: одно-два предложения (от 50 символов) о назначении этой возможности. Для существующей возможности удалите этот раздел. -->
 
-## Добавленные требования
+## ADDED Requirements
 
-### Требование: <!-- requirement name -->
-<!-- requirement text -->
+### Requirement: <!-- название требования -->
+<!-- текст требования на русском; используйте ключевые слова SHALL/MUST -->
 
-#### Сценарий: <!-- scenario name -->
-- **WHEN** <!-- condition -->
-- **THEN** <!-- expected outcome -->
+#### Scenario: <!-- название сценария -->
+- **WHEN** <!-- условие -->
+- **THEN** <!-- ожидаемый результат -->
 ```

@@ -37,12 +37,12 @@
   Следите за обновлениями в <a href="https://x.com/0xTab">@0xTab в X</a> · Присоединяйтесь к <a href="https://discord.gg/YctCnvvshC">Discord-серверу OpenSpec</a>, чтобы получить помощь и ответы на вопросы.
 </p>
 
-<!-- TODO: Add GIF demo of /opsx:propose → /opsx:archive workflow -->
+<!-- TODO: Add GIF demo of /openspec-propose → /openspec-archive-change workflow -->
 
 ## Посмотрите, как это работает
 
 ```text
-You: /opsx:explore
+You: /openspec-explore
 AI:  What would you like to explore?
 You: I want dark mode but I'm not sure how to do it cleanly.
 AI:  Let me look at your styling setup...
@@ -50,7 +50,7 @@ AI:  Let me look at your styling setup...
      with system-preference detection. No new dependencies. Scope it?
 You: Yes, let's do it.
 
-You: /opsx:propose add-dark-mode
+You: /openspec-propose add-dark-mode
 AI:  Created openspec/changes/add-dark-mode/
      ✓ proposal.md — why we're doing this, what's changing
      ✓ specs/       — requirements and scenarios
@@ -58,7 +58,7 @@ AI:  Created openspec/changes/add-dark-mode/
      ✓ tasks.md     — implementation checklist
      Ready for implementation!
 
-You: /opsx:apply
+You: /openspec-apply-change
 AI:  Implementing tasks...
      ✓ 1.1 Add theme context provider
      ✓ 1.2 Create toggle component
@@ -66,7 +66,7 @@ AI:  Implementing tasks...
      ✓ 2.2 Wire up localStorage
      All tasks complete!
 
-You: /opsx:archive
+You: /openspec-archive-change
 AI:  Archived to openspec/changes/archive/2025-01-23-add-dark-mode/
      Specs updated. Ready for the next feature.
 ```
@@ -129,7 +129,7 @@ curl -fsSL https://openspec.dev/cli/install.sh | sh
 irm https://openspec.dev/cli/install.ps1 | iex
 ```
 
-Предпочитаете пакетный менеджер? `npm install -g @fission-ai/openspec@latest` (требуется Node.js 22.12.0 или выше) или официальная [формула Homebrew](https://formulae.brew.sh/formula/openspec), `brew install openspec`.
+Предпочитаете пакетный менеджер? `npm install -g @fission-ai/openspec@latest` (требуется Node.js 22.20.0 или выше) или официальная [формула Homebrew](https://formulae.brew.sh/formula/openspec), `brew install openspec`.
 
 Затем перейдите в каталог вашего проекта и выполните инициализацию:
 
@@ -142,12 +142,12 @@ openspec init
 
 Теперь поговорите с вашим ИИ:
 
-- **Ещё не знаете, что создать?** Начните с `/opsx:explore` — партнёр для размышлений без рисков: он читает ваш код, взвешивает варианты и формирует план до написания какого-либо кода. ([Быстрый старт](https://openspec.dev/docs/quickstart))
-- **Уже знаете, что нужно?** Сразу переходите к `/opsx:propose <what-you-want-to-build>`.
+- **Ещё не знаете, что создать?** Начните с `/openspec-explore` — партнёр для размышлений без рисков: он читает ваш код, взвешивает варианты и формирует план до написания какого-либо кода. ([Быстрый старт](https://openspec.dev/docs/quickstart))
+- **Уже знаете, что нужно?** Сразу переходите к `/openspec-propose <what-you-want-to-build>`.
 
-Обе команды есть в профиле по умолчанию. Если нужен расширенный процесс (`/opsx:new`, `/opsx:continue`, `/opsx:ff`, `/opsx:verify`, `/opsx:bulk-archive`, `/opsx:onboard`), выберите его командой `openspec config profile` и примените командой `openspec update`.
+Оба навыка есть в профиле по умолчанию. Если нужен расширенный процесс (`openspec-new-change`, `openspec-continue-change`, `openspec-ff-change`, `openspec-verify-change`, `openspec-bulk-archive-change`, `openspec-onboard`), выберите его командой `openspec config profile` и примените командой `openspec update`.
 
-`/opsx:propose` — каноническое имя; ваш инструмент может писать его как `/opsx-propose` (Cursor, GitHub Copilot), `@opsx-propose` (Amazon Q) или `$openspec-propose` (Codex). Команда `openspec init` выводит правильную форму для выбранных вами инструментов — см. [Поддерживаемые инструменты](https://openspec.dev/docs/supported-tools).
+Это навыки. Большинство инструментов вызывают их как `/openspec-propose`, а Codex — как `$openspec-propose`; также можно попросить выполнить работу обычными словами. Команда `openspec init` выводит правильную форму для выбранных вами инструментов — см. [Поддерживаемые инструменты](https://openspec.dev/docs/supported-tools). Переходите с 1.x и его команд `/opsx:*`? См. [Обновление до 2.0](https://openspec.dev/docs/upgrade-to-2).
 
 > [!NOTE]
 > Не уверены, поддерживается ли ваш инструмент? [Посмотрите полный список](https://openspec.dev/docs/supported-tools) — мы поддерживаем более 30 инструментов и продолжаем добавлять.
@@ -164,15 +164,7 @@ openspec init
 → **[Поддерживаемые инструменты](https://openspec.dev/docs/supported-tools)**: интеграции с инструментами и пути установки<br>
 → **[Настройка](https://openspec.dev/docs/customize)**: профили, конфигурация проекта и схемы<br>
 → **[Хранилища](https://openspec.dev/docs/stores)**: планирование в отдельном репозитории, общее для команды (бета)<br>
-→ **[Витрина сообщества](docs/community.md)**: проекты и ресурсы, созданные с помощью и для OpenSpec
-
-
-## Схемы сообщества
-
-Сторонние наборы схем, распространяемые через отдельные репозитории, — они предоставляют процессы с готовыми соглашениями, интегрирующие OpenSpec с другими инструментами, аналогично тому, как [каталог расширений сообщества github/spec-kit](https://github.com/github/spec-kit/tree/main/extensions) работает с интеграциями инструментов.
-
-→ **[Просмотрите каталог](docs/customization.md#community-schemas)** в документации по настройке.
-
+→ **[Сообщество](https://openspec.dev/docs/community)**: примеры пользовательских схем и проекты, созданные с помощью OpenSpec
 
 ## Зачем нужен OpenSpec?
 
@@ -181,7 +173,7 @@ openspec init
 - **Договоритесь до начала работы** — человек и ИИ приходят к единому пониманию спецификаций до написания кода
 - **Оставайтесь организованными** — каждое изменение получает собственную папку с предложением, спецификациями, дизайном и задачами
 - **Работайте гибко** — обновляйте любой артефакт в любое время, без жёстких переходов между фазами
-- **Используйте свои инструменты** — работает с более чем 30 ИИ-ассистентами через слэш-команды
+- **Используйте свои инструменты** — работает с более чем 30 ИИ-ассистентами через навыки
 
 ### Сравнение с аналогами
 
@@ -209,7 +201,7 @@ brew upgrade openspec
 
 **Обновите инструкции для агентов**
 
-Выполните эту команду в каждом проекте, чтобы пересоздать инструкции для ИИ и убедиться, что активны последние слэш-команды:
+Выполните эту команду один раз, чтобы обновить навыки, установленные на вашем компьютере. Если ваша команда хранит навыки в Git, запустите её в каждом проекте, который их коммитит.
 
 ```bash
 openspec update

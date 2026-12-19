@@ -5,73 +5,35 @@
  * файла шаблонов на модули, сгруппированные по процессам.
  */
 import type { SkillTemplate, CommandTemplate } from '../types.js';
-import { optionalWorkflow } from '../optional-workflow.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
 
-/**
- * Фрагменты, передающие управление в `/opsx:continue` или `/opsx:new`. Ни один
- * из процессов не входит в профиль `core`, поэтому каждый написан с запасным
- * вариантом на CLI и разрешается во время генерации (см. optional-workflow.ts).
- * Общие для обеих поверхностей ниже, чтобы навык и команда не могли разойтись.
- */
-const CONTINUE_SCOPE_NOTE = optionalWorkflow(
-  'continue',
-  'Этот процесс пересматривает артефакты, которые уже существуют; `/opsx:continue` создаёт те, которых нет.',
-  'Этот процесс пересматривает артефакты, которые уже существуют; он никогда не создаёт отсутствующие. Когда артефакт отсутствует, `openspec status --change "<name>" --json` называет следующий, а `openspec instructions "<artifact-id>" --change "<name>" --json` объясняет, как его написать.'
-);
+const CONTINUE_SCOPE_NOTE =
+  'Пересматривайте существующие артефакты. Если артефакт отсутствует, назовите его и покажите следующий готовый артефакт из `openspec status --change "<name>" --json`.';
 
-const CONTINUE_CREATE_THEM = optionalWorkflow(
-  'continue',
-  'укажите пользователю на `/opsx:continue`, чтобы создать их',
-  'укажите пользователю команду `openspec instructions "<artifact-id>" --change "<name>" --json` для создания'
-);
+const CONTINUE_CREATE_THEM =
+  'покажите, как создать следующий готовый артефакт с помощью `openspec instructions "<artifact-id>" --change "<name>" --json`';
 
-const CONTINUE_NEXT_STEP = optionalWorkflow(
-  'continue',
-  'предложите `/opsx:continue` для их создания',
-  'запустите `openspec status --change "<name>" --json` для получения следующего артефакта и укажите пользователю команду `openspec instructions "<artifact-id>" --change "<name>" --json` для его создания'
-);
+const CONTINUE_NEXT_STEP =
+  'укажите CLI-команду для следующего готового артефакта';
 
-const CONTINUE_DEFERRED = optionalWorkflow(
-  'continue',
-  'Всё, что отложено для `/opsx:continue` (артефакты без файлов и со статусом `ready` или `blocked`, никогда артефакты `skipped`)',
-  'Всё, что отложено, потому что ещё не существует (артефакты без файлов и со статусом `ready` или `blocked`, никогда артефакты `skipped`)'
-);
+const CONTINUE_DEFERRED =
+  'Отсутствующие артефакты, отложенные на отдельный шаг (ready или blocked, кроме артефактов skipped)';
 
-const CONTINUE_FRONTIER = optionalWorkflow(
-  'continue',
-  'это задача `/opsx:continue`',
-  'создание — отдельный шаг, за пределами этого процесса'
-);
+const CONTINUE_FRONTIER =
+  'создавайте отсутствующие артефакты отдельным шагом';
 
-/**
- * Команды `apply` и `archive` входят в профиль `core`, но не гарантированы в
- * пользовательском, поэтому их передачи управления разрешаются тем же способом.
- */
-const APPLY_DELTA_HANDOFF = optionalWorkflow(
-  'apply',
-  'предложите `/opsx:apply` для переноса дельты в код',
-  'сообщите, что код может потребовать обновления, и предложите перенести в него дельту'
-);
+const APPLY_DELTA_HANDOFF =
+  'сообщите пользователю, какие задачи реализации нужно пересмотреть';
 
-const APPLY_GUARDRAIL = optionalWorkflow(
-  'apply',
-  'остановитесь и укажите на `/opsx:apply`',
-  'остановитесь и сообщите, что изменённый план теперь подразумевает изменения в коде; их реализация — отдельный шаг'
-);
+const APPLY_GUARDRAIL =
+  'остановитесь после пересмотра плана и укажите, каких изменений в коде он требует';
 
-const ARCHIVE_HANDOFF = optionalWorkflow(
-  'archive',
-  'предложите `/opsx:archive`',
-  'предложите архивирование командой `openspec archive "<name>"`'
-);
+const ARCHIVE_HANDOFF =
+  'Проверьте завершённую работу, затем предложите заархивировать это изменение.';
 
-const INTENT_CHANGE_GUARDRAIL = optionalWorkflow(
-  'new',
-  'рекомендуйте начать заново с `/opsx:new` (эвристика «Обновить или начать заново»)',
-  'запросите уникальное свободное имя изменения и вместо этого рекомендуйте `openspec new change "<new-change-name>"` (эвристика «Обновить или начать заново»)'
-);
+const INTENT_CHANGE_GUARDRAIL =
+  'запросите уникальное свободное имя и рекомендуйте `openspec new change "<new-change-name>"`';
 
 export function getUpdateChangeSkillTemplate(): SkillTemplate {
   return {
@@ -148,7 +110,7 @@ ${CONTINUE_SCOPE_NOTE}
 6. **Укажите следующий шаг (только рекомендация — НИКОГДА не выполняйте его)**
    - Артефакты с пустым \`existingOutputPaths\` и статусом \`ready\` или \`blocked\` -> ${CONTINUE_NEXT_STEP}.
    - Изменение уже реализовано (задачи отмечены / уже применено) -> код может больше не соответствовать изменённому плану; ${APPLY_DELTA_HANDOFF}.
-   - Всё готово и реализовано -> ${ARCHIVE_HANDOFF}.
+   - Всё готово и реализовано -> ${ARCHIVE_HANDOFF}
 
 **Результат**
 
@@ -156,7 +118,7 @@ ${CONTINUE_SCOPE_NOTE}
 - Какие артефакты пересмотрены (и какие предложенные правки отклонены)
 - Любой файл, созданный под glob-артефактом, который уже был частично заполнен
 - ${CONTINUE_DEFERRED}
-- Текущее состояние изменения и рекомендуемую следующую команду
+- Текущее состояние изменения и рекомендуемый следующий навык
 
 **Ограничения**
 - Только артефакты планирования — НИКОГДА не редактируйте код реализации. Если изменённый план подразумевает изменения в коде, ${APPLY_GUARDRAIL}.
@@ -248,7 +210,7 @@ ${CONTINUE_SCOPE_NOTE}
 6. **Укажите следующий шаг (только рекомендация — НИКОГДА не выполняйте его)**
    - Артефакты с пустым \`existingOutputPaths\` и статусом \`ready\` или \`blocked\` -> ${CONTINUE_NEXT_STEP}.
    - Изменение уже реализовано (задачи отмечены / уже применено) -> код может больше не соответствовать изменённому плану; ${APPLY_DELTA_HANDOFF}.
-   - Всё готово и реализовано -> ${ARCHIVE_HANDOFF}.
+   - Всё готово и реализовано -> ${ARCHIVE_HANDOFF}
 
 **Результат**
 
@@ -256,7 +218,7 @@ ${CONTINUE_SCOPE_NOTE}
 - Какие артефакты пересмотрены (и какие предложенные правки отклонены)
 - Любой файл, созданный под glob-артефактом, который уже был частично заполнен
 - ${CONTINUE_DEFERRED}
-- Текущее состояние изменения и рекомендуемую следующую команду
+- Текущее состояние изменения и рекомендуемый следующий навык
 
 **Ограничения**
 - Только артефакты планирования — НИКОГДА не редактируйте код реализации. Если изменённый план подразумевает изменения в коде, ${APPLY_GUARDRAIL}.

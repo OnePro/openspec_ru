@@ -32,10 +32,12 @@
 |---|---|
 | [`openspec new`](#openspec-new) | Создать новый каталог изменения. |
 | [`openspec status`](#openspec-status) | Статус готовности артефактов для одного или всех активных изменений. |
-| [`openspec instructions`](#openspec-instructions) | Инструкции для создания артефакта, применения изменений или архивации. |
+| [`openspec instructions`](#openspec-instructions) | Инструкции для создания артефакта или изменения, применения изменений или архивации. |
+| [`openspec lifecycle`](#openspec-lifecycle) | Вывести действия жизненного цикла, настроенные для каждого хука. |
 | [`openspec templates`](#openspec-templates) | Разрешённые пути к шаблонам для артефактов схемы. |
 | [`openspec schemas`](#openspec-schemas) | Вывести список доступных схем процессов. |
 | [`openspec schema`](#openspec-schema) | Просмотреть, создать форк или создать схему (экспериментально). |
+| [`openspec preset`](#openspec-preset) | Подключить пресеты к проекту. |
 
 **Мультирепозитории (бета)**
 
@@ -77,7 +79,7 @@ openspec init --tools claude,cursor  # set up specific tools, no prompts
 openspec init --tools none           # openspec/ structure only, no tool files
 ```
 
-Без флага `--tools` команда init в интерактивном терминале предлагает выбрать инструменты. Вне интерактивного режима она настраивает инструменты, обнаруженные в проекте. Если ничего не обнаружено, команда завершается с кодом 1 и выводит список допустимых идентификаторов.
+Без флага `--tools` команда init в интерактивном терминале предлагает выбрать инструменты. Вне интерактивного режима она настраивает инструменты, обнаруженные в проекте. Если ничего не обнаружено, команда завершается с кодом 1 и выводит список допустимых идентификаторов, если только не установлены [глобальные навыки](../start/setup.md#install-the-skills-once-for-every-project): тогда проект использует их.
 
 **Репозитории только с хранилищем**
 
@@ -85,7 +87,7 @@ openspec init --tools none           # openspec/ structure only, no tool files
 
 ```bash
 # install Claude Code integration files in the code repo
-openspec init --tools claude
+openspec init --scope project --tools claude
 ```
 
 - **Файлы интеграции**: записываются в репозиторий с кодом.
@@ -104,15 +106,29 @@ openspec init --tools claude
 
 | Флаг | Действие |
 |---|---|
-| `--tools <tools>` | Список идентификаторов инструментов через запятую, `all` или `none`. Пропускает интерактивный выбор. Идентификаторы перечислены в разделе [Поддерживаемые инструменты](supported-tools.md). |
+| `--tools <tools>` | Список [идентификаторов инструментов](supported-tools.md) через запятую, `all` или `none`. Пропускает промпты. Без `--force` init завершается с кодом 1, если иначе потерял бы правки глобальных навыков. |
 | `--language <language>` | Добавить языковую инструкцию в новую конфигурацию проекта. Отклоняется, если строка `store:` репозитория указывает на внешнее хранилище. |
-| `--force` | Удалить файлы от старых структур OpenSpec без запроса подтверждения. В интерактивном режиме иначе сначала запрашивается подтверждение очистки. |
+| `--force` | Очистить устаревшие файлы и отбросить затронутые правки глобальных навыков без запроса подтверждения. |
 | `--profile <profile>` | Переопределить профиль глобальной конфигурации для этого запуска: `core` (стандартный набор процессов) или `custom` (процессы, сохранённые в глобальной конфигурации). |
 | `--no-animation` | Показать статический экран приветствия вместо анимированного. |
+| `--copilot-cloud`, `--no-copilot-cloud` | Записать или не записывать файлы, необходимые облачному агенту GitHub Copilot. Для них нужны навыки в проекте. См. [GitHub Copilot](supported-tools.md#github-copilot). |
+| `--scope <scope>` | Установить навыки для этой машины (`global`) или зафиксировать их в репозитории (`project`). |
+
+Существующие проекты со своими навыками сохраняют их, пока вы не укажете `--scope global`.
+
+При переходе на глобальные навыки OpenSpec сначала устанавливает их, а затем удаляет копии в вашем проекте.
+
+Для новых проектов OpenSpec выбирает место установки навыков в следующем порядке.
+
+1. `--scope`
+2. `OPENSPEC_SKILLS_SCOPE`
+3. Настройка `skillsScope` на машине
+
+По умолчанию навыки устанавливаются глобально, если только ваш инструмент не требует навыков в проекте или вы не включили облачный Copilot.
 
 **Вывод**
 
-Каждый выбранный инструмент получает навыки и команды OpenSpec в собственном каталоге:
+Если навыки находятся в проекте (`--scope project`), OpenSpec записывает их один раз в `.agents/skills/`. Инструменты, которым они нужны, получают ссылки в собственном каталоге. В Windows используются копии.
 
 ```
 ▌ OpenSpec structure created
@@ -121,21 +137,21 @@ openspec init --tools claude
 OpenSpec Setup Complete
 
 Created: Claude Code
-6 skills and 6 commands in .claude/
+7 skills in .agents/skills/ (also in .claude/skills/)
 Config: openspec/config.yaml (schema: spec-driven)
 
 Getting started:
-  Start your first change: /opsx:propose "your idea"
-
-Restart your IDE for the new commands to take effect.
+  Start your first change: /openspec-propose "your idea"
 ```
 
-Флаг `--tools none` создаёт только `openspec/config.yaml`. В уже инициализированном проекте init перезаписывает установленные файлы на месте, а в сводке выводится `Refreshed: Claude Code` и `Config: openspec/config.yaml (exists)`.
+Если навыки установлены на машине, строка сводки выглядит как `7 skills in ~/.agents/skills/ for every project on this machine`, а в проекте остаётся только `openspec/`.
+
+Флаг `--tools none` создаёт только каталог `openspec/` и не настраивает ни один инструмент. В уже инициализированном проекте init перезаписывает установленные файлы на месте, а в сводке выводится `Refreshed: Claude Code` и `Config: openspec/config.yaml (exists)`.
 
 **Коды возврата**
 
 - `0`: настройка завершена.
-- `1`: недопустимое значение `--tools` или `--profile`, неинтерактивный запуск без обнаруженных инструментов и без `--tools`, либо некорректный вызов в режиме только с хранилищем.
+- `1`: недопустимое значение `--tools`, `--profile` или `--scope` (либо `OPENSPEC_SKILLS_SCOPE`), неинтерактивный запуск без обнаруженных инструментов и без `--tools`, неудавшаяся глобальная установка или такая, которую не может использовать ни один из выбранных инструментов, либо некорректный вызов в режиме только с хранилищем.
 
 ## openspec update
 
@@ -147,7 +163,32 @@ openspec update --force     # rewrite files even when they're current
 openspec update --dry-run   # list what an update would change, and change nothing
 ```
 
-Команда update находит инструменты, настроенные через init, и сравнивает сгенерированные для них файлы с версией CLI. При наличии более нового релиза OpenSpec она сначала предлагает обновить CLI, а затем перезапускается с обновлённой версией. Установите `OPENSPEC_NO_UPDATE_CHECK=1`, чтобы пропустить проверку.
+**Какие навыки обновляются**
+
+Команда update устанавливает навыки, соответствующие текущей версии CLI.
+
+| Где установлены ваши навыки | Где запускать `openspec update` |
+|---|---|
+| В проекте | В этом проекте |
+| Глобально | Вне проекта или в проекте, использующем глобальные навыки |
+
+Обновление навыков проекта не меняет глобальные навыки, пока вы не решите перейти на них.
+
+**Переход на глобальные навыки**
+
+Эта команда [переводит существующий проект на глобальные навыки](../help/upgrade-to-2-1.md#switch-to-global), даже если вы уже сохранили настройку проекта.
+
+```bash
+openspec init --scope global
+```
+
+Если в проекте есть собственные навыки, а настройка не сохранена, `openspec update` в терминале тоже предлагает этот выбор. Нажмите Enter, чтобы оставить навыки в проекте. Автоматические обновления оставляют навыки на месте.
+
+**Изменённые глобальные навыки**
+
+OpenSpec запрашивает подтверждение перед заменой или удалением изменённых вами файлов глобальных навыков, а также файлов, которые не удаётся проверить.
+
+Отказ оставляет без изменений и глобальные навыки, и навыки проекта. Флаг `--force` отбрасывает эти правки без запроса, в том числе в скриптах.
 
 **Аргументы**
 
@@ -159,18 +200,15 @@ openspec update --dry-run   # list what an update would change, and change nothi
 
 | Флаг | Действие |
 |---|---|
-| `--force` | Перезаписать файлы каждого настроенного инструмента, даже если они актуальны. |
-| `--dry-run` | Вывести список всех файлов, которые обновление добавит, изменит или удалит, ничего не записывая. Без проверки обновлений CLI и без промптов. Комбинируйте с `--force` для предпросмотра принудительного обновления. |
-| `--json` | Вместе с `--dry-run` выводит план в формате JSON. Без `--dry-run` завершается с кодом 1. |
+| `--force` | Перезаписать навыки, даже если они актуальны. Отбрасывает затронутые глобальные правки без смены области. |
+| `--dry-run` | Показать, что изменится, не записывая файлы и не задавая вопросов. Пропускает проверку обновлений CLI. |
+| `--json` | Вывести результат пробного запуска в формате JSON. Требует `--dry-run`. |
+
+Установите `OPENSPEC_NO_UPDATE_CHECK=1`, чтобы пропустить предложение обновить CLI.
 
 **Предпросмотр обновления**
 
-Флаг `--dry-run` планирует обновление так, как оно прошло бы в неинтерактивном режиме: выполняется тот же путь кода, но все операции записи и удаления регистрируются, а не применяются. Перечисляются все файлы, которые затронуло бы реальное обновление, включая:
-
-- перемещение файлов OpenSpec из прежнего каталога инструмента (`.kimi/` в `.kimi-code/`, `.windsurf/` в `.devin/`, `.codex/` и `.agent/` в `.agents/`);
-- сохранение глобальной конфигурации, если установка была выполнена до появления профилей;
-- синхронизацию файлов облачного агента GitHub Copilot;
-- с флагом `--force` — настройку инструментов, найденных только в устаревших артефактах, и очистку этих артефактов, включая выведенные из обращения глобальные промпты Codex.
+Показывает, какие файлы OpenSpec добавит, обновит или удалит.
 
 ```bash
 openspec update --dry-run
@@ -178,32 +216,81 @@ openspec update --dry-run
 
 ```
 2 file(s) would change:
-  update  .claude/skills/openspec-propose/SKILL.md  (claude)
+  update  .agents/skills/openspec-propose/SKILL.md  (openspec)
   add     ~/.config/openspec/config.json  (openspec)
 ```
 
-Комбинация `--dry-run --json` выводит тот же план в виде одного документа JSON:
+Предпросмотр также показывает глобальные навыки, которые могут измениться, если вы решите перейти на них. Используйте `--dry-run --force`, чтобы увидеть принудительное обновление.
+
+**Вывод в формате JSON**
+
+Комбинация `--dry-run --json` выводит план в виде одного документа JSON.
 
 ```json
 {
   "changes": [
-    { "path": ".claude/skills/openspec-propose/SKILL.md", "action": "update", "tool": "claude" },
+    { "path": ".agents/skills/openspec-propose/SKILL.md", "action": "update", "tool": "openspec" },
     { "path": "~/.config/openspec/config.json", "action": "add", "tool": "openspec" }
   ],
   "notes": [],
-  "failures": []
+  "failures": [],
+  "asks": false
 }
 ```
 
 | Поле | Содержимое |
 |---|---|
-| `changes[].path` | Путь относительно проекта. Файл за пределами проекта, например глобальный навык или глобальная конфигурация, отображается от домашнего каталога как `~/...` либо как абсолютный путь, если он находится вне домашнего каталога. |
+| `changes[].path` | Путь относительно проекта. Файлы за пределами проекта, например глобальная конфигурация, отображаются как `~/...` либо как абсолютный путь вне домашнего каталога. |
 | `changes[].action` | `add`, `update` или `delete`. Файл, новые байты которого совпадают со старыми, в список не включается. |
-| `changes[].tool` | Настроенный инструмент, к которому относится файл, например `claude`. Файлы, относящиеся к самому OpenSpec, а не к конкретному инструменту (глобальная конфигурация и очистка устаревших артефактов), имеют значение `openspec`. |
-| `notes[]` | `{ code, message }` для шага, о котором пользователю терминала был бы задан вопрос. `legacy-tool-directories`: перемещение, о котором интерактивный запуск предварительно спрашивает; в `changes` оно отображается как выполненное. `legacy-artifacts`: найдены файлы из старой структуры OpenSpec, например слэш-команды `openspec-proposal.md` или маркерные блоки OpenSpec в `AGENTS.md`. Без `--force` неинтерактивное обновление не трогает их, поэтому в `changes` они также отсутствуют; `--dry-run --force` включает их очистку в список. При обычном обновлении массив пуст. |
-| `failures[]` | `{ tool, error }` для каждого инструмента, на котором реальное обновление завершилось бы ошибкой, включая невозможную запись: каталог на месте файла, файл на месте каталога либо отсутствие прав на запись у файла или каталога. Для такого инструмента список `changes` обрывается там, где остановилось бы реальное обновление; остальные инструменты планируются как обычно. Ошибки, о которых диск сообщает только во время записи (например, нехватка места), предсказать невозможно. |
+| `changes[].tool` | Настроенный инструмент, к которому относится файл, например `claude`. Файлы, не относящиеся ни к одному инструменту, имеют значение `openspec`: общие навыки в `.agents/skills/`, глобальная конфигурация и очистка устаревших артефактов. |
+| `globalSkills` | Присутствует, только если глобальные навыки могут измениться. См. пример ниже. |
+| `notes[]` | `{ code, message }` для промптов и предупреждений. При обычном обновлении массив пуст. |
+| `failures[]` | `{ tool, error }` для каждой проблемы, которую OpenSpec может обнаружить до записи. Остальные инструменты планируются как обычно. |
+| `asks` | Задал бы ли интерактивный запуск вопросы пользователю. С `--force` всегда `false`. Не учитывает запрос на обновление CLI. |
 
-При сбое до начала планирования (например, при отсутствии каталога OpenSpec) всё равно выводится ровно один документ JSON: пустой план плюс массив `status` с полями `severity`, `code` (`update_error`) и `message`. Код возврата — 1.
+Проверяйте код возврата и `failures`, даже если `asks` равно `false`.
+
+**Изменения глобальных навыков**
+
+Эта часть плана показывает обновление, которое может заменить изменённый глобальный навык.
+
+```json
+{
+  "globalSkills": {
+    "write": "possible",
+    "changes": [
+      {
+        "path": "~/.agents/skills/openspec-propose/SKILL.md",
+        "action": "update",
+        "edit": "edited"
+      }
+    ]
+  }
+}
+```
+
+| Поле в `globalSkills` | Содержимое |
+|---|---|
+| `write` | Выполняются ли глобальные изменения автоматически или требуют выбора. |
+| `changes[]` | Для каждого затронутого файла: `path`, `action` и статус `edit`. |
+| `toolSelectionPending` | `true`, если вы ещё не выбрали инструменты. Показываются только общие файлы навыков. |
+
+| `write` | Значение |
+|---|---|
+| `definite` | OpenSpec планирует выполнить эти изменения автоматически. |
+| `possible` | Изменения зависят от вашего ответа на промпт. |
+
+| `edit` | Значение |
+|---|---|
+| `clean` | Правок не обнаружено, либо файл новый. |
+| `edited` | Файл отличается от известной установленной версии. |
+| `unknown` | OpenSpec не может проверить, редактировался ли файл. |
+
+С `--force` в обновлении `definite` могут присутствовать и файлы `edited`, и файлы `unknown`.
+
+**Ошибки**
+
+При сбое до начала планирования всё равно выводится один документ JSON: пустой план плюс массив `status` с полями `severity`, `code` (`update_error`) и `message`. Код возврата — 1.
 
 **Вывод**
 
@@ -225,11 +312,11 @@ Updating 1 tool(s): claude (1.6.0 → 1.7.0)
 
 ✓ Updated: Claude Code (v1.7.0)
 Tools: Claude Code
-
-Restart your IDE for changes to take effect.
 ```
 
-В каталоге без OpenSpec команда update отказывается работать:
+Обновление, затрагивающее инструмент на базе IDE, например Cursor или Kiro, завершается строкой `Restart your IDE to refresh skills.`
+
+Без каталога `openspec/` или глобальной установки команда update завершается ошибкой.
 
 ```
 ✖ Error: No OpenSpec directory found. Run 'openspec init' first.
@@ -237,8 +324,14 @@ Restart your IDE for changes to take effect.
 
 **Коды возврата**
 
-- `0`: файлы обновлены или всё уже в актуальном состоянии.
-- `1`: по указанному пути нет каталога OpenSpec или обновление завершилось ошибкой.
+| Код возврата | Значение |
+|---|---|
+| `0` | Обновление выполнено, обновлять было нечего либо построен план пробного запуска. |
+| `1` | Обновление завершилось ошибкой либо план пробного запуска не удалось построить. |
+
+Если вы отклоните обязательную замену или OpenSpec не сможет запросить подтверждение, обновление завершится с кодом 1.
+
+Пробный запуск может завершиться с кодом 0 и всё же сообщить о проблемах в `failures`.
 
 ## openspec config
 
@@ -246,7 +339,7 @@ Restart your IDE for changes to take effect.
 
 ```bash
 openspec config list                  # see current settings
-openspec config set delivery skills   # change one value
+openspec config set profile core      # change one value
 openspec config profile               # interactive workflow picker
 ```
 
@@ -259,7 +352,7 @@ openspec config profile               # interactive workflow picker
 | `unset <key>` | Удалить ключ, чтобы применялось значение по умолчанию. |
 | `reset` | Сбросить всю конфигурацию к значениям по умолчанию. |
 | `edit` | Открыть файл конфигурации в `$EDITOR`. |
-| `profile [preset]` | Настроить режим доставки и процессы. |
+| `profile [name]` | Настроить, какие процессы установлены. |
 
 Конфигурация является глобальной для вашей машины и хранится в формате JSON по пути, который указывает `config path`: `$XDG_CONFIG_HOME/openspec/config.json`, если переменная задана, иначе `~/.config/openspec/config.json` (macOS, Linux) или `%APPDATA%\openspec\config.json` (Windows). Каждая подкоманда принимает флаг `--scope <scope>`, но сейчас работает только `global`. Любое другое значение области видимости завершает работу с кодом 1 и ошибкой `Error: Project-local config is not yet implemented`.
 
@@ -288,23 +381,23 @@ openspec config list --json   # raw config as JSON
 
 **Вывод**
 
-Каждая настройка, за которой следует сводка профиля с пометкой, является ли значение явным или значением по умолчанию:
+Каждая настройка, за которой следует сводка профиля. В ней профиль помечается как явный или заданный по умолчанию, а `delivery` — как выведенный из обращения:
 
 ```
 featureFlags: {}
 profile: core
-delivery: both
+delivery: skills
 
 Profile settings:
   profile: core (default)
-  delivery: both (default)
+  delivery: skills (retired in 2.0, ignored)
   workflows: propose, explore, apply, update, sync, archive (from core profile)
 ```
 
 ### openspec config get
 
 ```bash
-openspec config get delivery
+openspec config get profile
 ```
 
 **Аргументы**
@@ -318,7 +411,7 @@ openspec config get delivery
 Чистое значение, готовое для использования в скриптах. Объекты выводятся в виде компактного JSON:
 
 ```
-both
+core
 ```
 
 **Коды возврата**
@@ -329,7 +422,7 @@ both
 ### openspec config set
 
 ```bash
-openspec config set delivery skills
+openspec config set profile core
 openspec config set featureFlags.workspaces true
 ```
 
@@ -353,6 +446,13 @@ openspec config set featureFlags.workspaces true
 Set featureFlags.workspaces = true
 ```
 
+Ключ `delivery` по-прежнему принимается, поэтому старые скрипты продолжают работать, но он больше ни на что не влияет ([Переход на 2.0](../help/upgrade-to-2.md)):
+
+```
+Set delivery = "skills"
+Note: delivery no longer changes anything; OpenSpec 2.0 installs skills only.
+```
+
 Неизвестные ключи и недопустимые значения приводят к завершению с кодом 1 до сохранения изменений:
 
 ```
@@ -362,7 +462,7 @@ Pass --allow-unknown to bypass this check.
 ```
 
 ```
-Error: Invalid configuration - delivery: Invalid option: expected one of "both"|"skills"|"commands"
+Error: Invalid configuration - profile: Invalid option: expected one of "core"|"custom"
 ```
 
 Если файл конфигурации существует, но не содержит JSON-объект — потому что это вообще невалидный JSON или потому что его корневым элементом является что-то другое, например `null` или массив — команды `config set`, `config unset` и `config profile` завершаются с кодом 1 и оставляют файл без изменений. Исправьте его с помощью `openspec config edit` или замените с помощью `openspec config reset --all`:
@@ -372,18 +472,18 @@ Error: /home/you/.config/openspec/config.json could not be parsed, so it was lef
 Fix it with "openspec config edit", or reset it with "openspec config reset --all".
 ```
 
-Пока файл не исправлен, телеметрия и проверка обновлений остаются отключёнными.
+Пока файл не исправлен, телеметрия и фоновая проверка обновлений в `openspec update` остаются отключёнными. Явная команда `openspec version --check` по-прежнему выполняется.
 
 ### openspec config unset
 
 ```bash
-openspec config unset delivery
+openspec config unset profile
 ```
 
 Удаляет ключ, чтобы снова применялось значение по умолчанию. Ключи со встроенными значениями по умолчанию всегда считаются установленными, поэтому команда сообщает об успехе, даже если вы никогда их не задавали:
 
 ```
-Unset delivery (reverted to default)
+Unset profile (reverted to default)
 ```
 
 Для ключа, у которого вообще нет значения, выводится `Key "featureFlags.nothere" was not set`. В обоих случаях код возврата — 0. Если файл конфигурации не удаётся разобрать, команда завершается с кодом 1, как и в случае с `config set`.
@@ -438,16 +538,16 @@ Example: export EDITOR=vim
 
 ```bash
 openspec config profile        # interactive picker (needs a terminal)
-openspec config profile core   # apply the core preset directly
+openspec config profile core   # apply the core profile directly
 ```
 
 **Аргументы**
 
 | Аргумент | Описание |
 |---|---|
-| `preset` | Необязательное имя пресета. Существует только `core`. Он выбирает основные процессы и сохраняет вашу текущую настройку доставки. |
+| `name` | Необязательное имя профиля. Существует только `core`. Он выбирает основные процессы. |
 
-Без указания пресета интерактивный селектор показывает текущие настройки доставки и процессы, позволяет изменить любой из этих параметров или оба (доставка: оба варианта, только навыки или только команды; процессы: список с флажками), выводит разницу изменений и, если вы находитесь внутри проекта OpenSpec, предлагает запустить `openspec update`. Вне терминала команда завершается с кодом 1:
+Без указания имени интерактивный селектор показывает текущие процессы, позволяет изменить их (список с флажками), выводит разницу изменений и, если вы находитесь внутри проекта OpenSpec, предлагает запустить `openspec update`. Вне терминала команда завершается с кодом 1:
 
 ```
 Interactive mode required. Use `openspec config profile core` or set config via environment/flags.
@@ -464,7 +564,7 @@ Config updated. Run `openspec update` in your projects to apply.
 **Коды возврата**
 
 - `0`: профиль сохранён или вы оставили текущие настройки.
-- `1`: неизвестный пресет, отсутствие терминала или сбой при выполнении предложенной команды `openspec update`.
+- `1`: неизвестный профиль, отсутствие терминала или сбой при выполнении предложенной команды `openspec update`.
 - `130`: выбор отменён с помощью Ctrl-C.
 
 ## openspec list
@@ -765,7 +865,7 @@ openspec validate --all            # every change and spec
 
 | Флаг | Действие |
 |---|---|
-| `--all` | Выполнить валидацию всех изменений и спецификаций. |
+| `--all` | Выполнить валидацию всех изменений и спецификаций, а также блока `lifecycle:` в `openspec/config.yaml`, если он есть. |
 | `--changes` | Выполнить валидацию всех изменений. |
 | `--specs` | Выполнить валидацию всех спецификаций. |
 | `--archived` | Проверить завершённость задач в архивных изменениях без валидации применённых ими дельт спецификаций. |
@@ -786,6 +886,18 @@ openspec validate --all            # every change and spec
 ✓ spec/api
 Totals: 2 passed, 0 failed (2 items)
 ```
+
+С флагом `--all` и блоком `lifecycle:` в config.yaml запуск добавляет элемент `config/lifecycle`. В `--json` у него `"id": "lifecycle"` и `"type": "config"`, а в `summary.byType` появляется запись `config`. Невалидный блок перечисляет каждую проблему и указывает на команду, которая её объясняет:
+
+```
+✓ change/add-rate-limit
+✗ config/lifecycle
+  ✗ [ERROR] lifecycle: lifecycle.triggers[1] sets 'policy', which is not supported yet. Remove it: triggers support 'mode' (suggest or auto) only.
+Totals: 1 passed, 1 failed (2 items)
+Details: openspec lifecycle actions
+```
+
+Флаги `--changes`, `--specs` и запуски для одного элемента никогда не проверяют `lifecycle:`.
 
 **Замечания по чекбоксам задач**
 
@@ -1003,6 +1115,10 @@ exit $validationExit
 
 Перемещает завершённое изменение в архив и обновляет основные спецификации.
 
+При работе с ИИ-агентом используйте [навык архивации](skills.md#openspec-archive-change). CLI применяет фиксированные правила слияния и может отклонить изменения спецификаций, которые навык способен согласовать с учётом контекста.
+
+**Режим сопровождения:** мы исправляем ошибки в детерминированной реализации слияния, но не планируем добавлять в неё новые возможности. Существующие процессы CLI остаются поддерживаемыми. Мы намерены заменить реализацию слияния и до внесения несовместимых изменений предоставим путь миграции для скриптов и CI. См. [#2033](https://github.com/Fission-AI/OpenSpec/issues/2033).
+
 ```bash
 openspec archive add-rate-limit -y                # archive one change, merge its deltas
 openspec archive add-rate-limit -y --skip-specs   # archive without touching the specs
@@ -1105,6 +1221,8 @@ schema: spec-driven
 created: 2026-08-11
 ```
 
+В проекте, который подключает [пресеты](../customize/presets.md), в файле вместо `schema` указан `preset`.
+
 Артефакты (предложение, спецификации, дизайн, задачи) здесь не создаются. Вы напишете их позже, а команда `openspec status` подскажет, какой из них следующий.
 
 **Аргументы**
@@ -1119,7 +1237,8 @@ created: 2026-08-11
 |---|---|
 | `--description <text>` | Также создать файл `README.md` в каталоге изменения с этим текстом. |
 | `--goal <text>` | Сохранить строку `goal:` в `.openspec.yaml`. |
-| `--schema <name>` | Схема процесса для изменения. По умолчанию: `spec-driven` — единственная поставляемая схема. |
+| `--preset <name>` | [Пресет](../customize/presets.md) для изменения. По умолчанию: первый из подключённых в `openspec/config.yaml`. |
+| `--schema <name>` | Схема процесса для изменения без пресета. По умолчанию: `spec-driven` — единственная поставляемая схема. Нельзя комбинировать с `--preset`. |
 | `--json` | Вывести созданное изменение в формате JSON вместо текста. |
 | `--store <id>` | Использовать зарегистрированное хранилище в качестве корня OpenSpec вместо текущего проекта. |
 
@@ -1130,6 +1249,8 @@ Created change 'add-caching' at openspec/changes/add-caching/
 Schema: spec-driven
 Next: openspec status --change add-caching
 ```
+
+Если изменение использует пресет, за строкой `Schema:` следует строка `Preset:`, а в JSON ниже у `change` есть поле `preset`.
 
 Если каталог `openspec/` не найден, `new change` создаёт его в текущем каталоге и сообщает об этом:
 
@@ -1173,7 +1294,7 @@ Run `openspec init` to finish setting this project up, or delete that directory 
 **Коды возврата**
 
 - `0`: изменение создано.
-- `1`: изменение уже существует или указана неизвестная схема.
+- `1`: изменение уже существует, указана неизвестная схема, пресет не подключён либо `--preset` и `--schema` указаны вместе.
 
 ## openspec status
 
@@ -1201,7 +1322,7 @@ openspec status --all --json                     # one batch report
 |---|---|
 | `--change <id>` | Изменение для отчёта (по имени каталога). |
 | `--all` | Отчёт по каждому активному изменению с сортировкой по имени. Нельзя комбинировать с `--change`. |
-| `--schema <name>` | Переопределить схему, автоматически определённую из `openspec/config.yaml`. Неизвестное имя вызовет ошибку. |
+| `--schema <name>` | Переопределить схему изменения. Неизвестное имя вызовет ошибку. |
 | `--json` | Вывести структурированный отчёт вместо текста. |
 | `--store <id>` | Использовать зарегистрированное хранилище в качестве корня OpenSpec вместо текущего проекта. |
 
@@ -1222,6 +1343,8 @@ Progress: 2/4 artifacts complete
 
 Next: openspec instructions design --change "add-rate-limit" --json
 ```
+
+Если изменение использует [пресет](../customize/presets.md), за строкой `Schema:` следует строка `Preset:`, а в JSON есть поле `preset`.
 
 В строке `Next:` указана единственная команда, которая продвигает изменение вперёд, поэтому вызова `openspec status` достаточно, чтобы продолжить работу над изменением в новой сессии. Пока планирование не завершено, в ней указывается следующий готовый к написанию артефакт, а когда все артефакты планирования созданы — команда `openspec instructions apply`:
 
@@ -1305,9 +1428,10 @@ Next: openspec instructions apply --change "add-rate-limit" --json
 
 ## openspec instructions
 
-Выводит инструкции для создания артефакта, применения изменения или архивации. Ваш агент запускает эту команду во время процесса, чтобы получить текст инструкции для своего следующего шага.
+Выводит инструкции для создания артефакта или изменения, применения изменения или архивации. Ваш агент запускает эту команду во время процесса, чтобы получить текст инструкции для своего следующего шага.
 
 ```bash
+openspec instructions create                             # inputs for creating a new change
 openspec instructions proposal --change add-rate-limit   # how to write one artifact
 openspec instructions apply --change add-rate-limit      # how to implement the change
 openspec instructions archive --change add-rate-limit    # inputs for archiving
@@ -1317,14 +1441,15 @@ openspec instructions archive --change add-rate-limit    # inputs for archiving
 
 | Аргумент | Описание |
 |---|---|
-| `artifact` | Идентификатор артефакта из схемы (`proposal`, `specs`, `design`, `tasks` в `spec-driven`) или зарезервированные слова `apply` и `archive`. |
+| `artifact` | Идентификатор артефакта из схемы (`proposal`, `specs`, `design`, `tasks` в `spec-driven`) или зарезервированные слова `create`, `apply` и `archive`. С `--change` команда `create` читает артефакт схемы с именем `create`. |
 
 **Опции**
 
 | Флаг | Действие |
 |---|---|
-| `--change <id>` | Изменение, для которого генерируются инструкции. Обязательный флаг. |
-| `--schema <name>` | Переопределить схему. Иначе определяется автоматически из `config.yaml`. |
+| `--change <id>` | Изменение, для которого генерируются инструкции. Обязательный флаг, кроме `create`. |
+| `--schema <name>` | Переопределить схему изменения. С `create` — не использовать пресет. |
+| `--preset <name>` | Только для `create`: [пресет](../customize/presets.md), который будет использовать изменение. По умолчанию: первый из подключённых в `openspec/config.yaml`. Нельзя комбинировать с `--schema`. |
 | `--json` | Вывести структурированный объект вместо текста. |
 | `--store <id>` | Использовать зарегистрированное хранилище в качестве корня OpenSpec вместо текущего проекта. |
 
@@ -1375,6 +1500,8 @@ Pause if you hit blockers or need clarification.
 No project context or operation guidance configured.
 ```
 
+Если изменение использует [пресет](../customize/presets.md), каждая форма включает его настройки. Также выводится строка `Preset:`, а в JSON есть поле `preset`.
+
 Если обязательные артефакты отсутствуют, `apply` сообщает `### ⚠️ Blocked` и перечисляет их. Форма `archive` выводит имя изменения, а также контекст проекта и указания по операциям из конфигурации. Если ничего из этого не настроено, выводится соответствующее сообщение без дополнительных данных.
 
 С флагом `--json` каждая форма возвращает один объект. Форма для артефакта начинается так:
@@ -1390,14 +1517,139 @@ No project context or operation guidance configured.
 
 и продолжается полями `outputPath`, `existingOutputPaths`, полными строками `instruction` и `template`, `dependencies`, `unlocks` и `root`. Форма `apply` содержит поля `contextFiles`, `progress`, `tasks`, `taskTrackingConfigured`, `state` (`blocked`, `ready`, `all_done`) и `instruction`.
 
-Каждая запись в `tasks` содержит `id`, `description`, `done`, `sourcePath` и `line`. Поле `sourcePath` — это абсолютный путь к отслеживаемому файлу, из которого получена задача. Поле `line` — номер строки с чекбоксом задачи в этом файле (нумерация с единицы).
+`create` не требует изменения. Он выводит контекст проекта, а с `--json` возвращает `context` (если он есть), `root` и перечисленные ниже поля жизненного цикла. Если корень OpenSpec не найден, команда завершается с кодом 1, а JSON содержит `"root": null` и диагностику `status`.
+
+Каждая запись в `tasks` содержит `id`, `description`, `done`, `sourcePath` и `line`. Поле `sourcePath` — это абсолютный путь к отслеживаемому файлу, из которого получена задача. Поле `line` — номер строки с чекбоксом задачи в этом файле (нумерация с единицы). Поле `description` — полный текст задачи: задача, перенесённая на несколько строк, возвращается одной строкой, при этом завершающий перенос `\` удаляется.
 
 Поле `taskTrackingConfigured` всегда имеет логический тип: `true`, когда в схеме задано непустое значение [`apply.tracks`](schemas/schema-yaml.md#tracks), даже если ни один файл не совпал, и `false` в противном случае. Если совпавший отслеживаемый файл не удаётся прочитать, `unavailableTrackingFiles` содержит его абсолютный путь `path` и причину ошибки `reason`. Это поле опускается, когда все совпавшие файлы доступны для чтения. Доступные файлы по-прежнему учитываются в `tasks` и `progress`, но `state` не может принять значение `all_done`, пока не будут прочитаны все совпавшие файлы.
+
+**Поля жизненного цикла**
+
+Команды `create`, `apply` и `archive` добавляют необязательное поле `lifecycle`, когда для хуков этого шага настроены [действия жизненного цикла](../customize/lifecycle-actions.md):
+
+| Поле | Содержимое |
+|---|---|
+| `before` | Действия для `change.<step>.before` в порядке триггеров. |
+| `completed` | Действия для `change.<step>.completed` в порядке триггеров. |
+| `handling` | Инструкции для агента: когда запускать каждое действие и как соблюдать его режим. Формулировка может меняться между релизами. |
+
+Каждое действие содержит `id`, `mode`, `title`, `instructions` и `description`, если он задан. Контрольная точка без действий опускается, а `lifecycle` опускается, если не подходит ни один триггер.
+
+```json
+"lifecycle": {
+  "before": [
+    {
+      "id": "check-requirements",
+      "mode": "suggest",
+      "title": "Check linked requirements before implementation",
+      "description": "Flag missing or conflicting requirements from the linked issue.",
+      "instructions": "Read the change's planning artifacts and its linked issue.\n..."
+    }
+  ],
+  "handling": "..."
+}
+```
+
+Если блок `lifecycle:` невалиден, вместо этого в выводе присутствует `lifecycleError` с полями `message`, `issues` (по одной строке на проблему) и `fix`. Остальной вывод не меняется, а команда по-прежнему завершается с кодом 0. Текстовый вывод печатает ту же информацию в разделе `### Lifecycle Actions` или `### Lifecycle Config Error`.
+
+**Как встроенные процессы используют эти поля**
+
+- Хуки создания применяются во всех пяти процессах-создателях: New, Propose, Fast-forward, подтверждённая запись в Explore и Onboard. Неудачное создание пропускает завершение, а возобновление существующего изменения не повторяет действия Create.
+- Заблокированный Apply пропускает обе контрольные точки. Приостановленный Apply пропускает завершение. Уже завершённый Apply повторно выполняет только завершение.
+- Отмена архивации или конфликт при предварительной проверке пропускает обе контрольные точки. Массовая архивация обрабатывает каждое изменение отдельно. Завершение следует за успешным перемещением, даже без синхронизации спецификаций.
+- Сбой первоначального чтения инструкций при архивации или массовой архивации допускает продолжение без действий, но возвращённый `lifecycleError` останавливает соответствующие операции записи.
+- Встроенные процессы используют список действий первоначальной операции.
 
 **Коды возврата**
 
 - `0`: инструкции выведены.
-- `1`: неизвестный артефакт, неизвестное изменение, неизвестная схема или отсутствует флаг `--change`. В каждом сообщении об ошибке приводится список допустимых значений.
+- `1`: неизвестный артефакт, неизвестное изменение, неизвестная схема, неподключённый пресет или отсутствует флаг `--change`. В каждом сообщении об ошибке приводится список допустимых значений. Команда `create` завершается с кодом 1, если корень OpenSpec не найден.
+
+## openspec lifecycle
+
+Просматривает [действия жизненного цикла](../customize/lifecycle-actions.md), настроенные в разделе `lifecycle:` файла `openspec/config.yaml`. У команды одна подкоманда.
+
+### openspec lifecycle actions
+
+Выводит настроенные действия по хукам. Ничего не запускает и не вызывает агента.
+
+```bash
+openspec lifecycle actions                                    # every hook with a trigger
+openspec lifecycle actions --at change.apply.before           # one hook, with instructions
+openspec lifecycle actions --at change.apply.before --json    # one hook, for skills and scripts
+```
+
+**Опции**
+
+| Флаг | Действие |
+|---|---|
+| `--at <hook>` | Показать действия одного хука в порядке триггеров вместе с их инструкциями. Принимает встроенный хук или хук `custom.`. |
+| `--json` | Вывести структурированный объект вместо текста. |
+| `--store <id>` | Использовать зарегистрированное хранилище в качестве корня OpenSpec вместо текущего проекта. |
+
+**Вывод**
+
+Без `--at` выводится каждый хук, у которого есть триггер, в порядке появления его первого триггера, а его действия нумеруются в порядке триггеров:
+
+```text
+Lifecycle actions (/Users/you/projects/my-app)
+
+change.apply.before
+  1. check-requirements (suggest): Check linked requirements before implementation
+     Flag missing or conflicting requirements from the linked issue.
+
+Show one hook with its instructions: openspec lifecycle actions --at <hook>
+```
+
+Если ничего не настроено, команда выводит `No lifecycle actions are configured.` и завершается с кодом 0. С `--json` она возвращает `root` и `hooks` — список `{ hook, actions }`.
+
+С `--at` текстовая форма добавляет инструкции каждого действия в виде строк с `|`. Для допустимого хука без триггеров выводится `No lifecycle actions are configured for <hook>.` Форма JSON возвращает `hook`, `root` и `actions`:
+
+```json
+{
+  "hook": "change.apply.before",
+  "root": {
+    "path": "/Users/you/projects/my-app",
+    "source": "nearest"
+  },
+  "actions": [
+    {
+      "id": "check-requirements",
+      "mode": "suggest",
+      "title": "Check linked requirements before implementation",
+      "description": "Flag missing or conflicting requirements from the linked issue.",
+      "instructions": "Read the change's planning artifacts and its linked issue.\n..."
+    }
+  ]
+}
+```
+
+В проекте, который подключает [пресеты](../customize/presets.md), действия каждого пресета следуют за действиями проекта под строкой `Preset:`:
+
+```text
+Preset: strict-tdd
+
+change.apply.completed
+  1. verify-tests (auto): Run the whole test suite
+```
+
+С `--json` список `presets` содержит `name` каждого пресета и его `hooks` (или `actions` при `--at`). Если действия пресета использовать нельзя, вместо них указывается `error`, а команда по-прежнему завершается с кодом 0.
+
+`actions` равно `[]` для допустимого хука без триггеров. Действие без `title` возвращает в качестве заголовка свой id.
+
+Недопустимое имя хука или невалидный блок `lifecycle:` приводят к выводу каждой проблемы и способа исправления:
+
+```text
+Error: lifecycle.triggers[1] sets 'policy', which is not supported yet. Remove it: triggers support 'mode' (suggest or auto) only.
+Fix: Fix lifecycle: in /Users/you/projects/my-app/openspec/config.yaml, then check it with openspec lifecycle actions.
+```
+
+С `--json` при сбоях вместо `actions` возвращается список `status`. У каждой записи есть `code`. Ошибки хука используют `invalid_lifecycle_hook`, ошибки конфигурации — `invalid_lifecycle_config`. Ошибки выбора корня используют собственные коды, например `no_root_with_registered_stores`, когда локального корня нет, но есть зарегистрированные хранилища.
+
+**Коды возврата**
+
+- `0`: действия выведены, включая пустой список.
+- `1`: недопустимое имя хука, невалидный блок `lifecycle:` или ошибка выбора корня.
 
 ## openspec templates
 
@@ -1702,6 +1954,137 @@ openspec/schemas/my-schema/
 
 Файл `schema.yaml` связывает выбранные артефакты и их зависимости. Если включён `tasks`, также добавляется фаза `apply`, которая отслеживает `tasks.md`. Используйте эту схему с помощью команды `openspec new --schema my-schema`.
 
+## openspec preset
+
+Подключает [пресеты](../customize/presets.md) к проекту.
+
+```bash
+openspec preset add strict-tdd https://github.com/acme/openspec-presets   # link a preset
+openspec preset update                                                    # move to the latest version
+openspec preset extract strict-tdd ../openspec-presets                    # make a preset from your project
+```
+
+| Подкоманда | Что делает |
+|---|---|
+| `add <preset...> <repo-or-path>` | Подключить пресеты из репозитория или локальной папки. |
+| `update [repo]` | Перевести подключённые пресеты на последний коммит их репозиториев. |
+| `extract <preset> <path>` | Перенести настройку проекта в новый пресет. |
+
+В репозитории, который выбирает хранилище через `store:`, эти команды изменяют конфигурацию хранилища.
+
+### openspec preset add
+
+Подключает пресеты в `openspec/config.yaml`.
+
+```bash
+openspec preset add strict-tdd lightweight-tdd https://github.com/acme/openspec-presets
+```
+
+**Аргументы**
+
+| Аргумент | Описание |
+|---|---|
+| `preset` | Имя пресета. Укажите один или несколько. |
+| `repo-or-path` | Коллекция пресетов: URL репозитория git или путь к папке на вашей машине. |
+
+Репозиторий подключается на последнем коммите его ветки по умолчанию. Если проект уже подключает этот репозиторий, его коммит остаётся прежним. Чтобы подключить пресет, который новее этого коммита, сначала запустите [`openspec preset update`](#openspec-preset-update).
+
+Папка подключается в том виде, в каком указан путь. Относительный путь сохраняется как путь к папке от папки, в которой лежит `config.yaml`, а абсолютный — как есть.
+
+Если пресет уже подключён из локальной папки, добавление его из репозитория заменяет это подключение. В остальных случаях подключение второго пресета с тем же именем — ошибка.
+
+**Вывод**
+
+```
+Linked strict-tdd, lightweight-tdd from https://github.com/acme/openspec-presets at 3f9c2e1a7b5d4c0e9f8a1b2c3d4e5f6a7b8c9d0e.
+New changes now use the preset strict-tdd instead of the schema spec-driven.
+```
+
+**Коды возврата**
+
+- `0`: пресеты подключены.
+- `1`: пресет не удалось скачать или использовать либо его имя занято. `config.yaml` не меняется.
+
+### openspec preset update
+
+Переводит подключённые пресеты на последний коммит ветки по умолчанию их репозитория.
+
+```bash
+openspec preset update                                          # every linked repo
+openspec preset update https://github.com/acme/openspec-presets # one repo
+```
+
+Пресеты, подключённые из локальной папки, остаются как есть. [`openspec update`](#openspec-update) пресеты не обновляет.
+
+**Вывод**
+
+Что изменилось в подключённых пресетах и их схемах, в формате Markdown. В заголовке названы только изменившиеся пресеты:
+
+````
+Updated https://github.com/acme/openspec-presets
+from 3f9c2e1a7b5d4c0e9f8a1b2c3d4e5f6a7b8c9d0e
+to b7d1f0c25e8a4936d0c1b2a3f4e5d6c7b8a90123
+
+Changes to strict-tdd:
+
+```diff
+diff --git old/presets/strict-tdd.yaml new/presets/strict-tdd.yaml
+index 0b9d9f4..0f1c7aa 100644
+--- old/presets/strict-tdd.yaml
++++ new/presets/strict-tdd.yaml
+@@ -2,4 +2,4 @@ schema: spec-driven
+ 
+ rules:
+   tasks:
+-    - Write a failing test first
++    - Write a failing test before each implementation task
+```
+````
+
+**Коды возврата**
+
+- `0`: пресеты актуальны.
+- `1`: репозиторий недоступен либо его последнюю версию пресета нельзя использовать. `config.yaml` не меняется.
+
+### openspec preset extract
+
+Переносит настройку проекта в новый пресет и подключает этот пресет.
+
+```bash
+openspec preset extract strict-tdd ../openspec-presets
+```
+
+**Аргументы**
+
+| Аргумент | Описание |
+|---|---|
+| `preset` | Имя пресета в kebab-case. |
+| `path` | Папка коллекции пресетов. OpenSpec создаёт её, если она не существует. |
+
+| Часть настройки | Что происходит |
+|---|---|
+| `rules`, `operations`, `lifecycle` | Переносятся в пресет. |
+| Схема по умолчанию | Переносится в коллекцию пресетов, если находится в `openspec/schemas/`, или копируется, если находится в общей папке вашей машины. |
+| `context`, другие схемы | Остаются в проекте. |
+| Изменения в работе | Те, что используют схему по умолчанию, переключаются на пресет. |
+
+**Вывод**
+
+```
+Created the preset strict-tdd: /Users/you/openspec-presets/presets/strict-tdd.yaml
+Changes that now use it: add-login
+
+The preset is linked by its path, which works only on this machine. Once you push /Users/you/openspec-presets to a git repo, link it from there:
+  openspec preset add strict-tdd <repo>
+```
+
+Изменения, которые не переключаются, теряют перенесённые настройки. OpenSpec перечисляет их в предупреждении.
+
+**Коды возврата**
+
+- `0`: пресет создан и подключён.
+- `1`: имя пресета или схемы занято либо конфигурация проекта невалидна. Ничего не меняется.
+
 ## openspec store
 
 Создаёт хранилища и управляет ими: это автономные репозитории OpenSpec, зарегистрированные на вашей машине.
@@ -1719,6 +2102,8 @@ openspec store list                                                # see what's 
 | `setup [id]` | Создать каталог хранилища и зарегистрировать его. |
 | `register [path]` | Зарегистрировать существующий каталог хранилища. |
 | `unregister <id>` | Удалить запись о регистрации. Папка остаётся на диске. |
+| `bind <path>` | Привязать чекаут хранилища к этому проекту. |
+| `unbind` | Отвязать чекаут хранилища, не удаляя файлы. |
 | `remove <id>` | Удалить запись о регистрации и удалить каталог. |
 | `list` (псевдоним `ls`) | Вывести список зарегистрированных хранилищ. |
 | `doctor [id]` | Проверить регистрацию, метаданные и состояние Git для зарегистрированных хранилищ. |
@@ -1842,6 +2227,95 @@ openspec store unregister design-system
 Unregistered store: design-system
 Files kept at: /Users/you/stores/design-system
 ```
+
+### openspec store bind
+
+Записывает, какой чекаут хранилища использует каталог этого проекта.
+
+```bash
+openspec store bind openspec/.local/team-plans
+```
+
+Файл `openspec/config.yaml` проекта должен объявлять хранилище с [`checkout: dedicated`](configuration/config-yaml.md#store). Запускайте команду из корня проекта или любой его подпапки.
+
+**Аргументы**
+
+| Аргумент | Значение |
+|---|---|
+| `path` | Чекаут объявленного хранилища. Относительный путь разрешается от текущего каталога. |
+
+**Опции**
+
+| Флаг | Действие |
+|---|---|
+| `--json` | Вывести результат в формате JSON. |
+
+Привязка сохраняется локально в `openspec/.local/store-checkout.yaml`.
+
+**Вывод**
+
+```
+Bound store 'team-plans' for /Users/you/work/web-app to /Users/you/work/web-app/openspec/.local/team-plans
+Binding file: /Users/you/work/web-app/openspec/.local/store-checkout.yaml
+```
+
+```json
+{
+  "store": "team-plans",
+  "project": "/Users/you/work/web-app",
+  "path": "/Users/you/work/web-app/openspec/.local/team-plans",
+  "binding": "/Users/you/work/web-app/openspec/.local/store-checkout.yaml",
+  "changed": true,
+  "status": []
+}
+```
+
+Повторная привязка того же пути завершается с кодом 0 и `"changed": false`.
+
+**Сбои**
+
+Каждый сбой завершается с кодом 1 и не записывает привязку.
+
+| Код | Причина |
+|---|---|
+| `store_bind_no_project` | Выше текущего каталога нет проекта с `openspec/`. |
+| `store_bind_not_dedicated` | Проект не объявляет хранилище с `checkout: dedicated`. |
+| `store_bind_not_a_pointer_project` | В проекте есть собственные папки `specs/` или `changes/`. |
+| `store_bind_not_a_checkout` | `path` не существует или не является работоспособным корнем OpenSpec, у которого `.openspec-store/store.yaml` называет объявленное хранилище. |
+| `store_bind_registered_checkout` | `path` — это зарегистрированный чекаут хранилища. |
+| `store_bind_already_bound` | У проекта уже есть привязка к другому пути или привязка, которую не удаётся прочитать. Сначала запустите `openspec store unbind`. |
+| `store_checkout_project_mismatch` | Команда запущена в чекауте Git, вложенном в проект. |
+
+### openspec store unbind
+
+Отвязывает чекаут хранилища от этого проекта, не удаляя файлы.
+
+```bash
+openspec store unbind
+```
+
+**Опции**
+
+| Флаг | Действие |
+|---|---|
+| `--json` | Вывести результат в формате JSON. |
+
+**Вывод**
+
+```
+Removed the store checkout binding for /Users/you/work/web-app. The checkout at /Users/you/work/web-app/openspec/.local/team-plans was not deleted.
+```
+
+```json
+{
+  "project": "/Users/you/work/web-app",
+  "path": "/Users/you/work/web-app/openspec/.local/team-plans",
+  "removed": true,
+  "status": []
+}
+```
+
+Если привязки нет, команда завершается с кодом 0 и выводит `No store checkout binding for <project>.`
 
 ### openspec store remove
 
@@ -1984,10 +2458,21 @@ References
 }
 ```
 
+В проекте с [выделенным чекаутом хранилища](../multi-repo/stores.md#using-stores-with-git-worktrees) `doctor` показывает чекаут и файл привязки. В `root` в JSON добавляется `binding`:
+
+```
+Root
+  Location: /Users/you/work/web-app/openspec/.local/team-plans
+  OpenSpec root: ok
+  Store: team-plans (metadata ok)
+  Bound checkout: /Users/you/work/web-app/openspec/.local/team-plans
+  Binding file: /Users/you/work/web-app/openspec/.local/store-checkout.yaml
+```
+
 **Коды возврата**
 
 - `0`: отчёт выведен, в том числе когда в нём перечислены проблемы.
-- `1`: корень не разрешён (нет `openspec/` выше вашего текущего рабочего каталога и не указан `--store`) или указан неизвестный идентификатор в `--store`.
+- `1`: корень не разрешён (нет `openspec/` выше вашего текущего рабочего каталога и не указан `--store`), указан неизвестный идентификатор в `--store` либо у выделенного проекта нет пригодной привязки.
 
 ## openspec context
 
@@ -2246,18 +2731,18 @@ Removed workset 'checkout'. Member folders were not touched.
 ```bash
 openspec version                 # local version and install details
 openspec version --json          # structured local report
-openspec version --check         # also check the registry for an update
+openspec version --check         # also check for an update
 openspec version --check --json  # structured local and update report
 ```
 
-Без флага `--check` эта команда работает локально и не обращается к реестру. Она работает и вне проекта OpenSpec. Существующий флаг `openspec --version` остаётся самой короткой формой и выводит только номер версии.
+Без флага `--check` эта команда работает локально и не выполняет сетевых запросов. Она работает и вне проекта OpenSpec. Существующий флаг `openspec --version` остаётся самой короткой формой и выводит только номер версии.
 
 **Опции**
 
 | Флаг | Действие |
 |---|---|
 | `--json` | Вывести один версионированный документ JSON вместо текста. |
-| `--check` | Проверить настроенный реестр на наличие более нового релиза. |
+| `--check` | Проверить наличие более нового релиза. Установки через npm, проектные и из исходников обращаются к настроенному реестру npm. Автономная установка обращается к релизам GitHub (см. ниже). |
 
 **Вывод**
 
@@ -2313,14 +2798,14 @@ Update available: 1.14.0
 
 | Статус | Значение |
 |---|---|
-| `available` | Реестр вернул безопасную версию новее запущенной. |
+| `available` | Можно установить безопасную версию новее запущенной. |
 | `current` | Проверка завершена, более новой версии не найдено. |
-| `disabled` | Существующая настройка конфиденциальности или проверки обновлений заблокировала доступ к реестру. Поле `latest` равно `null`. |
-| `offline` | Реестр недоступен или вернул непригодный ответ. Поле `latest` равно `null`. |
+| `disabled` | Задана переменная `OPENSPEC_NO_UPDATE_CHECK` или (только для установок через npm) отклонено переопределение реестра. Поле `latest` равно `null`. |
+| `offline` | Реестр или GitHub недоступен, отказал в запросе (например, из-за лимита запросов) или вернул непригодный ответ. Поле `latest` равно `null`. |
 
-Для автономной установки командой обновления является `openspec install`.
+Для автономной установки командой обновления является `openspec install`, а проверка соответствует тому, что эта команда может получить: самый новый стабильный релиз на GitHub с приложенным файлом `SHA256SUMS`. Релиз, опубликованный несколько минут назад, файлы которого ещё не приложены, не предлагается. Настройки реестра npm на эту проверку не влияют.
 
-Переменная `DO_NOT_TRACK`, отказ от телеметрии, `OPENSPEC_NO_UPDATE_CHECK`, обнаружение среды CI и отклонённые переопределения реестра без HTTPS отключают проверку. При отключённой проверке или отсутствии сети команда всё равно завершается с кодом 0, так как сведения о доступности обновлений носят справочный характер. Эта команда никогда сама не обновляет OpenSpec; поле `canSelfUpgrade` лишь сообщает, может ли существующая команда `openspec update` безопасно обновить эту копию.
+Поскольку `--check` — явный запрос, он выполняется даже при отключённой телеметрии (`DO_NOT_TRACK`, `OPENSPEC_TELEMETRY=0`, `telemetry.enabled: false`) и в CI. Отключают его только `OPENSPEC_NO_UPDATE_CHECK` или, для установок через npm, отклонённое переопределение реестра без HTTPS. Фоновая проверка в `openspec update` по-прежнему остаётся отключённой для всех перечисленных случаев. При отключённой проверке или отсутствии сети команда всё равно завершается с кодом 0, так как сведения о доступности обновлений носят справочный характер. Эта команда никогда сама не обновляет OpenSpec; поле `canSelfUpgrade` лишь сообщает, может ли существующая команда `openspec update` безопасно обновить эту копию.
 
 **Коды возврата**
 
