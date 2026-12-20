@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360" role="img" aria-labelledby="title desc">
+  <title id="title">OpenSpec RU</title>
+  <desc id="desc">Русскоязычные AI-навыки, спецификации и локальная веб-панель OpenSpec</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#0b0d12"/>
+      <stop offset=".58" stop-color="#141526"/>
+      <stop offset="1" stop-color="#241b4b"/>
+    </linearGradient>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#a5b4fc"/>
+      <stop offset="1" stop-color="#c4b5fd"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#8b93ff" stroke-opacity=".055"/>
+    </pattern>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#000" flood-opacity=".38"/>
+    </filter>
+  </defs>
+  <rect width="1280" height="360" rx="24" fill="url(#bg)"/>
+  <rect width="1280" height="360" rx="24" fill="url(#grid)"/>
+  <circle cx="1180" cy="-15" r="240" fill="#6d5ce7" opacity=".13"/>
+  <circle cx="645" cy="385" r="230" fill="#4f46e5" opacity=".08"/>
+
+  <g font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif">
+    <g transform="translate(64 48)">
+      <rect width="224" height="30" rx="15" fill="#8b93ff" fill-opacity=".12" stroke="#8b93ff" stroke-opacity=".3"/>
+      <circle cx="17" cy="15" r="4" fill="#34d399"/>
+      <text x="30" y="20" fill="#b8bdfd" font-size="12" font-weight="650" letter-spacing="1.2">РУССКАЯ ВЕРСИЯ · v2.4.1</text>
+    </g>
+    <text x="60" y="158" fill="#f4f5fb" font-size="66" font-weight="760" letter-spacing="-2.5">OpenSpec <tspan fill="url(#brand)">RU</tspan></text>
+    <text x="64" y="205" fill="#e7e9f1" font-size="22" font-weight="560">Спецификации и AI-навыки — на русском</text>
+    <text x="64" y="239" fill="#aab1c2" font-size="17">От предложения до архивации изменений,</text>
+    <text x="64" y="264" fill="#aab1c2" font-size="17">в терминале и локальной веб-панели.</text>
+    <g transform="translate(64 303)" fill="#858ea3" font-size="11" font-weight="650" letter-spacing="1.35">
+      <text>НАВЫКИ</text><circle cx="82" cy="-4" r="2.5" fill="#596176"/>
+      <text x="96">СХЕМЫ</text><circle cx="161" cy="-4" r="2.5" fill="#596176"/>
+      <text x="175">ДОКУМЕНТАЦИЯ</text><circle cx="293" cy="-4" r="2.5" fill="#596176"/>
+      <text x="307">WEB UI</text>
+    </g>
+
+    <g transform="translate(742 46)" filter="url(#shadow)">
+      <rect width="476" height="272" rx="17" fill="#151922" stroke="#454d65" stroke-opacity=".72"/>
+      <rect width="476" height="42" rx="17" fill="#1d2230"/>
+      <path d="M0 42h476" stroke="#343c51"/>
+      <rect x="16" y="12" width="18" height="18" rx="5" fill="#4f46e5"/>
+      <path d="M21 21h8M25 17v8" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>
+      <text x="44" y="26" fill="#e7e9f1" font-size="12" font-weight="650">OpenSpec RU</text>
+      <circle cx="407" cy="21" r="4" fill="#34d399"/>
+      <text x="417" y="25" fill="#9ca5b8" font-size="10">Live</text>
+      <g transform="translate(16 58)">
+        <g>
+          <rect width="136" height="196" rx="11" fill="#10141c" stroke="#2b3244"/>
+          <circle cx="14" cy="17" r="3" fill="#a78bfa"/>
+          <text x="24" y="21" fill="#9ca5b8" font-size="10" font-weight="650">ЧЕРНОВИК</text>
+          <rect x="9" y="35" width="118" height="62" rx="8" fill="#1c2230" stroke="#384258"/>
+          <text x="17" y="53" fill="#dfe3ec" font-size="9.5" font-family="ui-monospace,monospace">add-auth</text>
+          <rect x="17" y="63" width="81" height="5" rx="2.5" fill="#343c51"/>
+          <rect x="17" y="76" width="96" height="5" rx="2.5" fill="#343c51"/>
+          <rect x="17" y="86" width="50" height="4" rx="2" fill="#8b93ff" opacity=".7"/>
+        </g>
+        <g transform="translate(148)">
+          <rect width="136" height="196" rx="11" fill="#10141c" stroke="#2b3244"/>
+          <circle cx="14" cy="17" r="3" fill="#38bdf8"/>
+          <text x="24" y="21" fill="#9ca5b8" font-size="10" font-weight="650">В РАБОТЕ</text>
+          <rect x="9" y="35" width="118" height="78" rx="8" fill="#1c2230" stroke="#384258"/>
+          <text x="17" y="53" fill="#dfe3ec" font-size="9.5" font-family="ui-monospace,monospace">web-panel</text>
+          <rect x="17" y="63" width="91" height="5" rx="2.5" fill="#343c51"/>
+          <text x="17" y="88" fill="#8f98aa" font-size="8">8 из 12 задач</text>
+          <rect x="17" y="98" width="94" height="5" rx="2.5" fill="#30384b"/>
+          <rect x="17" y="98" width="63" height="5" rx="2.5" fill="#38bdf8"/>
+          <rect x="9" y="124" width="118" height="53" rx="8" fill="#1c2230" stroke="#384258"/>
+          <rect x="17" y="137" width="75" height="5" rx="2.5" fill="#3d465b"/>
+          <rect x="17" y="150" width="93" height="5" rx="2.5" fill="#343c51"/>
+        </g>
+        <g transform="translate(296)">
+          <rect width="136" height="196" rx="11" fill="#10141c" stroke="#2b3244"/>
+          <circle cx="14" cy="17" r="3" fill="#34d399"/>
+          <text x="24" y="21" fill="#9ca5b8" font-size="10" font-weight="650">ГОТОВО</text>
+          <rect x="9" y="35" width="118" height="72" rx="8" fill="#1c2230" stroke="#384258"/>
+          <text x="17" y="53" fill="#dfe3ec" font-size="9.5" font-family="ui-monospace,monospace">ru-skills</text>
+          <circle cx="21" cy="68" r="5" fill="#34d399" fill-opacity=".15"/>
+          <path d="m18.5 68 1.7 1.7 3.3-3.5" fill="none" stroke="#34d399" stroke-width="1.2"/>
+          <text x="31" y="71" fill="#8f98aa" font-size="8">Все задачи готовы</text>
+          <text x="17" y="88" fill="#34d399" font-size="8" font-weight="650">100%</text>
+          <rect x="17" y="96" width="94" height="5" rx="2.5" fill="#34d399"/>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>
