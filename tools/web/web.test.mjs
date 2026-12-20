@@ -77,7 +77,8 @@ test('4.1: GET / отдаёт HTML, GET /api/state отдаёт черновик
       assert.doesNotMatch(htmlSource, /const status = c\.archived/);
       assert.match(htmlSource, /x-text="cur\.schema"/);
       assert.doesNotMatch(htmlSource, /<(?:script|link)\b[^>]*(?:src|href)=["']https?:\/\//i);
-      assert.match(htmlSource, /header \[data-tip\]:hover::after \{ top: calc\(100% \+ 6px\); bottom: auto; \}/);
+      assert.match(htmlSource, /header \[data-tip\]:not\(button\):not\(input\):not\(select\):not\(textarea\):hover::after/);
+      assert.match(htmlSource, /id="control-help-tooltip"/);
       assert.doesNotMatch(htmlSource, /full=1/);
       const helpAsset = await fetch(`${baseUrl(web.port)}/assets/help-content.cjs`);
       assert.equal(helpAsset.status, 200);
