@@ -721,7 +721,7 @@
       <button type="button" data-no-help class="ml-auto rounded-lg border border-line px-2.5 py-1.5 text-[12px]" @click="closeHelp()" aria-label="Закрыть справку">Закрыть</button>
     </div>
     <label class="mb-4 flex h-10 items-center gap-2 rounded-lg border border-line bg-bg px-3 text-muted focus-within:border-accent">
-      <span x-html="icon('search')"></span><input x-ref="helpSearch" x-model="helpQuery" type="search" placeholder="Поиск по справке…" aria-label="Поиск по справке" class="min-w-0 flex-1 bg-transparent text-[13px] text-fg outline-none">
+      <span x-html="icon('search')"></span><input x-ref="helpSearch" x-model="helpQuery" type="search" placeholder="Поиск по справке…" aria-label="Поиск по справке" data-no-help title="Поиск по разделам справочного центра" class="min-w-0 flex-1 bg-transparent text-[13px] text-fg outline-none">
     </label>
     <div class="mb-4 rounded-xl border border-accent/25 bg-accent/[.06] p-3 text-[12px] text-fg-2">
       Нажмите <b>F1</b> на любом элементе или значок <b>?</b>, чтобы открыть его описание. <button type="button" data-no-help class="text-accent underline" @click="openHelp('shortcuts')">Все клавиши</button>
@@ -1065,6 +1065,8 @@
 
   const HELP_VIEW_TOPICS = { board: 'board', specs: 'specs', coverage: 'coverage', validation: 'validation' };
   const HELP_BUTTON_RULES = [
+    [/фильтр задач/i, 'tasks'], [/фильтр|сортиров/i, 'filters'], [/поиск/i, 'search'],
+    [/kebab-case|add-feature/i, 'create-change'], [/схема/i, 'artifacts'],
     [/остановить сервер|выключения сервера/i, 'shutdown'], [/обновить состояние|синхрониз/i, 'refresh'],
     [/тёмную тему|светлую тему/i, 'theme'], [/журнал/i, 'journal'], [/архив/i, 'archive-operation'],
     [/предпросмотр/i, 'preview'], [/провер/i, 'validation'], [/покрыти/i, 'coverage'],
@@ -1075,34 +1077,32 @@
   function helpTopicForElement(element, view = 'board', useExplicit = true) {
     const explicit = useExplicit && element?.closest?.('[data-help-topic], [data-help-open]');
     if (explicit) return explicit.dataset.helpTopic || explicit.dataset.helpOpen;
-    const text = `${element?.getAttribute?.('aria-label') || ''} ${element?.textContent || ''}`;
+    const text = `${element?.getAttribute?.('aria-label') || ''} ${element?.getAttribute?.('placeholder') || ''} ${element?.getAttribute?.('data-tip') || ''} ${element?.closest?.('label')?.textContent || ''} ${element?.textContent || ''}`;
     const rule = HELP_BUTTON_RULES.find(([pattern]) => pattern.test(text));
     if (rule) return rule[1];
     if (element?.closest?.('[role=dialog]')) return 'change-details';
     if (element?.closest?.('nav[role=tablist]')) return 'navigation';
     return HELP_VIEW_TOPICS[view] || 'welcome';
   }
+  function helpTitleText(topic) {
+    const help = OpenSpecHelp.byId[topic] || OpenSpecHelp.byId.welcome;
+    const container = document.createElement('div');
+    container.innerHTML = help.details;
+    return `${help.title}. ${help.summary}\n\n${container.textContent.replace(/\s+/g, ' ').trim()}`;
+  }
   function decorateHelpComponents() {
-    document.querySelectorAll('button:not([data-no-help])').forEach((button) => {
-      const view = button.closest('main[x-show="view === \'specs\'"]') ? 'specs' : button.closest('main[x-show="view === \'coverage\'"]') ? 'coverage' : button.closest('main[x-show="view === \'validation\'"]') ? 'validation' : 'board';
-      const topic = helpTopicForElement(button, view, false);
-      button.dataset.helpTopic = topic;
-      if (!button.dataset.helpDecorated) button.dataset.helpDecorated = 'true';
-      if (!button.title || button.dataset.helpAutoTitle === 'true') {
-        const description = OpenSpecHelp.byId[topic]?.summary || 'Контекстная справка.';
-        button.title = `${description} F1 — подробная справка.`;
-        button.dataset.helpAutoTitle = 'true';
+    document.querySelectorAll('button:not([data-no-help]), input:not([data-no-help]), select:not([data-no-help]), textarea:not([data-no-help])').forEach((control) => {
+      const view = control.closest('main[x-show="view === \'specs\'"]') ? 'specs' : control.closest('main[x-show="view === \'coverage\'"]') ? 'coverage' : control.closest('main[x-show="view === \'validation\'"]') ? 'validation' : 'board';
+      const topic = helpTopicForElement(control, view, false);
+      control.dataset.helpTopic = topic;
+      control.dataset.helpDecorated = 'true';
+      if (!control.title || control.dataset.helpAutoTitle === 'true') {
+        control.title = helpTitleText(topic);
+        control.dataset.helpAutoTitle = 'true';
       }
-      if (!button.querySelector(':scope > .button-help')) {
-        const dot = document.createElement('span');
-        dot.className = 'button-help';
-        dot.textContent = '?';
-        dot.title = OpenSpecHelp.byId[topic]?.summary || 'Справка';
-        dot.setAttribute('aria-hidden', 'true');
-        button.append(dot);
-      }
+      control.querySelectorAll(':scope > .button-help').forEach((dot) => dot.remove());
     });
-    document.querySelectorAll('[data-help-topic]:not(button)').forEach((block) => {
+    document.querySelectorAll('[data-help-topic]:not(button):not(input):not(select):not(textarea)').forEach((block) => {
       if (block.querySelector(':scope > .button-help')) return;
       const dot = document.createElement('span');
       dot.className = 'button-help';
