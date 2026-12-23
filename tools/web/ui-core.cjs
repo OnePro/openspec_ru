@@ -71,6 +71,17 @@
     return filtered;
   }
 
+  function returnToWorkPlan(change) {
+    const groups = change?.groups || change?.taskGroups || [];
+    const tasks = groups.flatMap((group) => group.items || []).filter((task) => task.done);
+    if (!change || change.archived || change.status !== 'done' || !change.total || change.done !== change.total || !tasks.length) {
+      return { mode: 'unavailable', tasks: [] };
+    }
+    return tasks.length === 1
+      ? { mode: 'single', tasks, task: tasks[0] }
+      : { mode: 'choose', tasks };
+  }
+
   function validationIssueRoute(item, issue) {
     const path = String(issue?.path || '');
     const requirementMatch = path.match(/requirements\[(\d+)\]/);
@@ -82,5 +93,5 @@
     return '#view=board';
   }
 
-  return { parseRoute, formatRoute, changeRoute, specRoute, filterAndSortChanges, validationIssueRoute };
+  return { parseRoute, formatRoute, changeRoute, specRoute, filterAndSortChanges, returnToWorkPlan, validationIssueRoute };
 });

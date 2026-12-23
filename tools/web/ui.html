@@ -386,7 +386,9 @@
   <div x-show="(active.length || showArchive) && layout === 'board'" class="scroll-thin grid snap-x snap-mandatory auto-cols-[86%] grid-flow-col items-start gap-3.5 overflow-x-auto pb-2 sm:snap-none sm:auto-cols-[minmax(272px,1fr)]">
     <template x-for="col in visibleCols" :key="col.key">
       <section class="flex snap-start flex-col rounded-2xl border border-t-2 border-line bg-col md:min-h-[calc(100vh-196px)]"
-        :style="{ borderTopColor: `rgb(var(--${col.key}))` }">
+        :style="{ borderTopColor: `rgb(var(--${col.key}))` }"
+        :class="{ 'ring-2 ring-accent/60': dropColumn === col.key }"
+        @dragover="onColumnDragOver($event, col.key)" @dragleave="onColumnDragLeave($event, col.key)" @drop="onColumnDrop($event, col.key)">
         <header class="flex items-center gap-2.5 border-b border-line px-3.5 pb-2.5 pt-3">
           <span class="h-2 w-2 shrink-0 rounded-full" :style="{ background: `rgb(var(--${col.key}))` }"></span>
           <div class="min-w-0">
@@ -399,6 +401,7 @@
         <div class="flex flex-col gap-2.5 p-2.5">
           <template x-for="c in colItems(col.key)" :key="c.id">
             <article tabindex="0" role="button" data-help-topic="change-card" @click="openChange(c.id)" @keydown.enter="openChange(c.id)" @keydown.space.prevent="openChange(c.id)"
+              :draggable="canReturnToWork(c)" @dragstart="startChangeDrag($event, c)" @dragend="endChangeDrag()"
               class="group min-w-0 cursor-pointer rounded-xl border border-line bg-surface p-[13px] pb-3 shadow-card outline-none transition hover:-translate-y-px hover:border-line-strong hover:shadow-lift focus-visible:ring-2 focus-visible:ring-accent"
               :class="c.status === 'archive' && 'opacity-80 hover:opacity-100'">
               <div class="flex items-center justify-between gap-2">
@@ -658,6 +661,7 @@
             <button type="button" class="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11.5px] text-fg-2" @click="copyText(cur.copyPath)">Копировать путь</button>
             <button type="button" x-show="cur.nextAction?.command" class="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11.5px] text-fg-2" @click="copyText(cur.nextAction.command)">Копировать команду</button>
             <button type="button" x-show="!cur.archived" :disabled="operationBusy" class="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11.5px] text-fg-2 disabled:opacity-50" @click="runChangeOperation('validate', cur.id)">Проверить</button>
+            <button type="button" data-help-topic="return-to-work" x-show="canReturnToWork(cur)" :disabled="operationBusy || !!taskBusy" class="rounded-lg border border-accent/40 bg-accent/10 px-2.5 py-1.5 text-[11.5px] text-accent disabled:opacity-50" @click="beginReturnToWork(cur)">Вернуть в работу</button>
             <button type="button" x-show="cur.readyToArchive" :disabled="operationBusy" class="rounded-lg border border-accent/40 bg-accent/10 px-2.5 py-1.5 text-[11.5px] text-accent disabled:opacity-50" @click="previewArchive(cur.id)">Предпросмотр</button>
             <button type="button" x-show="cur.readyToArchive" :disabled="operationBusy" class="rounded-lg border border-success/40 bg-success/10 px-2.5 py-1.5 text-[11.5px] text-success disabled:opacity-50" @click="runChangeOperation('archive', cur.id)">Архивировать</button>
           </div>
@@ -764,6 +768,28 @@
     <div x-show="!operations.length" class="py-8 text-center text-[12px] text-muted">Операций пока не было</div>
   </div>
 </aside>
+
+<div x-show="returnSelection" x-cloak class="fixed inset-0 z-[60] grid place-items-center bg-black/55 p-4" @click.self="cancelReturnToWork()">
+  <form role="dialog" aria-modal="true" aria-labelledby="return-to-work-title" data-help-topic="return-to-work" class="w-full max-w-lg rounded-2xl border border-line bg-surface p-5 shadow-dialog" @submit.prevent="confirmReturnToWork()" @keydown.escape.stop.prevent="cancelReturnToWork()">
+    <div class="flex items-center gap-2"><h2 id="return-to-work-title" class="text-[17px] font-semibold">Вернуть изменение в работу</h2><button type="button" data-no-help class="help-trigger" data-help-open="return-to-work" aria-label="Справка о возврате в работу">?</button></div>
+    <p class="mt-1.5 text-[12.5px] text-fg-2">Выберите одну задачу, с которой нужно снять отметку выполнения.</p>
+    <div class="mt-4 max-h-72 space-y-2 overflow-y-auto">
+      <template x-for="task in returnSelection?.tasks || []" :key="task.ref">
+        <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-line px-3 py-2.5 hover:bg-surface-2">
+          <input type="radio" name="return-task" x-model="returnRef" :value="task.ref" required class="mt-1 accent-accent">
+          <span class="min-w-0 flex-1">
+            <span class="mr-2 font-mono text-[11.5px] text-muted" x-text="task.num"></span>
+            <span class="text-[13px] text-fg" x-text="task.text"></span>
+          </span>
+        </label>
+      </template>
+    </div>
+    <div class="mt-5 flex justify-end gap-2">
+      <button type="button" class="rounded-lg border border-line px-3 py-2 text-[12.5px]" @click="cancelReturnToWork()">Отмена</button>
+      <button type="submit" class="rounded-lg bg-accent px-3 py-2 text-[12.5px] font-medium text-white disabled:opacity-50" :disabled="returnRef === null">Вернуть в работу</button>
+    </div>
+  </form>
+</div>
 
 <div x-show="showCreate" x-cloak class="fixed inset-0 z-[60] grid place-items-center bg-black/55 p-4" @click.self="showCreate = false">
   <form class="w-full max-w-md rounded-2xl border border-line bg-surface p-5 shadow-dialog" @submit.prevent="createChange()">
@@ -1272,6 +1298,10 @@
       previewStale: false,
       taskFilter: 'all',
       taskBusy: '',
+      returnSelection: null,
+      returnRef: null,
+      draggedChange: null,
+      dropColumn: '',
       toast: '',
       toastTimer: null,
       lastFocus: null,
@@ -1757,20 +1787,82 @@
           this.operationBusy = false;
         }
       },
-      async toggleTask(folder, ref, done) {
+      canReturnToWork(change) {
+        return OpenSpecUiCore.returnToWorkPlan(change).mode !== 'unavailable';
+      },
+      startChangeDrag(event, change) {
+        if (!this.canReturnToWork(change) || this.taskBusy) {
+          event.preventDefault();
+          return;
+        }
+        this.draggedChange = change;
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', change.folder);
+      },
+      onColumnDragOver(event, colKey) {
+        if (colKey !== 'progress' || !this.canReturnToWork(this.draggedChange)) {
+          if (this.dropColumn === colKey) this.dropColumn = '';
+          return;
+        }
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        this.dropColumn = colKey;
+      },
+      onColumnDragLeave(event, colKey) {
+        if (this.dropColumn === colKey && !event.currentTarget.contains(event.relatedTarget)) this.dropColumn = '';
+      },
+      onColumnDrop(event, colKey) {
+        event.preventDefault();
+        const change = this.draggedChange;
+        this.endChangeDrag();
+        if (colKey === 'progress' && this.canReturnToWork(change)) this.beginReturnToWork(change);
+      },
+      endChangeDrag() {
+        this.draggedChange = null;
+        this.dropColumn = '';
+      },
+      beginReturnToWork(change) {
+        const plan = OpenSpecUiCore.returnToWorkPlan(change);
+        if (plan.mode === 'unavailable' || this.taskBusy) return;
+        if (plan.mode === 'single') {
+          this.toggleTask(change.folder, plan.task.ref, false, change.tasksRevision);
+          return;
+        }
+        this.returnRef = null;
+        this.returnSelection = { change, tasks: plan.tasks };
+      },
+      cancelReturnToWork() {
+        this.returnSelection = null;
+        this.returnRef = null;
+      },
+      confirmReturnToWork() {
+        const selection = this.returnSelection;
+        if (!selection) return;
+        const task = selection.tasks.find((item) => item.ref === Number(this.returnRef));
+        if (!task) return;
+        const change = selection.change;
+        this.cancelReturnToWork();
+        this.toggleTask(change.folder, task.ref, false, change.tasksRevision);
+      },
+      async toggleTask(folder, ref, done, revision = null) {
         if (this.taskBusy) return;
         const change = this.changes.find((c) => c.folder === folder && !c.archived);
         if (!change) return;
         this.taskBusy = `${folder}:${ref}`;
         try {
-          const result = await apiPost('/api/tasks', { change: folder, ref, done, revision: change.tasksRevision });
+          const result = await apiPost('/api/tasks', { change: folder, ref, done, revision: revision || change.tasksRevision });
           this.changeDetails[folder] = buildChange(result.change);
           this.applySnapshot(result.state);
-          this.notify('Задача обновлена.');
+          const updated = result.state.changes.find((item) => item.folder === folder);
+          this.notify(done ? 'Задача обновлена.' : updated?.status === 'todo' ? 'Изменение возвращено в «К выполнению» (0%).' : 'Изменение возвращено в работу.');
+          await this.loadOperations();
         } catch (error) {
           if (error.status === 409) {
             this.notify('Конфликт: tasks.md изменён. Загружена актуальная версия.');
+            delete this.changeDetails[folder];
             await this.loadState();
+            await this.loadChangeDetails(folder, true);
+            await this.loadOperations();
           } else {
             this.notify(`Не удалось обновить задачу: ${error.message}`);
           }
@@ -1853,6 +1945,7 @@
       },
       close() {
         const target = this.lastFocus;
+        this.cancelReturnToWork();
         this.navigate('#view=board');
         this.$nextTick(() => target?.isConnected && target.focus());
       },
@@ -1919,6 +2012,7 @@
         else if (e.key === 'Escape') {
           if (this.helpDrawer) this.closeHelp();
           else if (this.helpPopup) this.closeContextHelp();
+          else if (this.returnSelection) this.cancelReturnToWork();
           else if (this.showCreate) this.showCreate = false;
           else if (this.open) this.close();
           else if (typing) document.activeElement.blur();

@@ -12,7 +12,16 @@ test('help content: все разделы имеют подробное опис
     assert.ok(topic.keywords.length > 5, topic.id);
     assert.equal(help.byId[topic.id], topic);
   }
-  for (const id of ['welcome', 'board', 'tasks', 'validation', 'coverage', 'preview', 'security', 'shortcuts']) {
+  for (const id of ['welcome', 'board', 'tasks', 'return-to-work', 'validation', 'coverage', 'preview', 'security', 'shortcuts']) {
     assert.ok(help.byId[id], id);
   }
+});
+
+test('help content: возврат в работу описывает выбор, отмену и итоговую колонку', () => {
+  const details = help.byId['return-to-work'].details;
+  assert.match(details, /одну задачу/);
+  assert.match(details, /«Отмена»/);
+  assert.match(details, /без изменения <code>tasks\.md<\/code>/);
+  assert.match(details, /0%/);
+  assert.match(details, /«К выполнению»/);
 });

@@ -54,6 +54,28 @@ test('4.1 changes: сортирует даты с пустыми значени�
   assert.deepEqual(core.filterAndSortChanges(changes, { sortBy: 'name' }).map((c) => c.id), ['alpha', 'beta', 'zeta']);
 });
 
+test('return to work: автоматически выбирает единственную выполненную задачу', () => {
+  const task = { ref: 4, done: true, text: 'Единственная' };
+  const plan = core.returnToWorkPlan({ status: 'done', archived: null, done: 1, total: 1, groups: [{ items: [task] }] });
+  assert.equal(plan.mode, 'single');
+  assert.equal(plan.task, task);
+});
+
+test('return to work: предлагает выбор среди выполненных задач', () => {
+  const groups = [{ items: [{ ref: 2, done: true }, { ref: 3, done: true }, { ref: 4, done: false }] }];
+  const plan = core.returnToWorkPlan({ status: 'done', archived: null, done: 2, total: 2, taskGroups: groups });
+  assert.equal(plan.mode, 'choose');
+  assert.deepEqual(plan.tasks.map((task) => task.ref), [2, 3]);
+});
+
+test('return to work: отклоняет архив, незавершённые изменения и пустой список задач', () => {
+  const done = { status: 'done', archived: null, done: 1, total: 1, groups: [{ items: [{ ref: 1, done: true }] }] };
+  assert.equal(core.returnToWorkPlan({ ...done, archived: '2026-01-01' }).mode, 'unavailable');
+  assert.equal(core.returnToWorkPlan({ ...done, status: 'progress' }).mode, 'unavailable');
+  assert.equal(core.returnToWorkPlan({ ...done, done: 0, total: 0, groups: [] }).mode, 'unavailable');
+  assert.equal(core.returnToWorkPlan({ ...done, done: 0, status: 'done' }).mode, 'unavailable');
+});
+
 test('3.3 validation links: преобразует индексы требований и сценариев', () => {
   assert.equal(core.validationIssueRoute({ type: 'spec', id: 'demo' }, { path: 'requirements[0].scenarios[1]' }), '#view=specs&spec=demo&requirement=R1&scenario=S2');
   assert.equal(core.validationIssueRoute({ type: 'spec', id: 'nested/cap' }, { path: 'requirements[2]' }), '#view=specs&spec=nested%2Fcap&requirement=R3');

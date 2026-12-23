@@ -76,6 +76,12 @@ test('4.1: GET / отдаёт HTML, GET /api/state отдаёт черновик
       assert.doesNotMatch(htmlSource, /const ART =/);
       assert.doesNotMatch(htmlSource, /const status = c\.archived/);
       assert.match(htmlSource, /x-text="cur\.schema"/);
+      assert.match(htmlSource, /@click\.self="cancelReturnToWork\(\)"/);
+      assert.match(htmlSource, /cancelReturnToWork\(\) \{\s*this\.returnSelection = null;\s*this\.returnRef = null;\s*\}/);
+      assert.match(htmlSource, /@click="openChange\(c\.id\)"/);
+      assert.match(htmlSource, /:draggable="canReturnToWork\(c\)" @dragstart="startChangeDrag\(\$event, c\)"/);
+      assert.match(htmlSource, /@drop="onColumnDrop\(\$event, col\.key\)"/);
+      assert.match(htmlSource, /x-show="canReturnToWork\(cur\)"[^>]*@click="beginReturnToWork\(cur\)"/);
       assert.doesNotMatch(htmlSource, /<(?:script|link)\b[^>]*(?:src|href)=["']https?:\/\//i);
       assert.match(htmlSource, /header \[data-tip\]:not\(button\):not\(input\):not\(select\):not\(textarea\):hover::after/);
       assert.match(htmlSource, /id="control-help-tooltip"/);
@@ -377,6 +383,66 @@ test('6.1: POST /api/tasks атомарно меняет один маркер �
         revision: currentDemo.tasksRevision,
       });
       assert.equal(traversal.status, 404);
+    } finally {
+      await web.close();
+    }
+  });
+});
+
+test('6.1: возврат задачи переводит изменение в todo или progress и журналирует конфликт', async () => {
+  await withTempProject(async (dir) => {
+    writeFixture(dir, 'openspec/changes/single/tasks.md', '## 1. Работа\n\n- [x] 1.1 Единственная\n');
+    writeFixture(dir, 'openspec/changes/multiple/tasks.md', '## 1. Работа\n\n- [x] 1.1 Первая\n- [X] 1.2 Вторая\n');
+    const web = await startWebServer(dir, { port: 0, openBrowser: false });
+    try {
+      const snapshot = await (await fetch(`${baseUrl(web.port)}/api/state`)).json();
+      const single = snapshot.changes.find((change) => change.id === 'single');
+      const multiple = snapshot.changes.find((change) => change.id === 'multiple');
+
+      const singleResponse = await postJson(web.port, '/api/tasks', web.authToken, {
+        change: single.folder,
+        ref: single.taskGroups[0].items[0].ref,
+        done: false,
+        revision: single.tasksRevision,
+      });
+      assert.equal(singleResponse.status, 200);
+      const singleResult = await singleResponse.json();
+      assert.equal(singleResult.change.status, 'todo');
+      assert.equal(singleResult.state.changes.find((change) => change.id === 'single').status, 'todo');
+      assert.equal(readFileSync(resolve(dir, 'openspec/changes/single/tasks.md'), 'utf8'), '## 1. Работа\n\n- [ ] 1.1 Единственная\n');
+
+      const multipleResponse = await postJson(web.port, '/api/tasks', web.authToken, {
+        change: multiple.folder,
+        ref: multiple.taskGroups[0].items[1].ref,
+        done: false,
+        revision: multiple.tasksRevision,
+      });
+      assert.equal(multipleResponse.status, 200);
+      const multipleResult = await multipleResponse.json();
+      assert.equal(multipleResult.change.status, 'progress');
+      assert.equal(multipleResult.change.done, 1);
+      const multipleExpected = '## 1. Работа\n\n- [x] 1.1 Первая\n- [ ] 1.2 Вторая\n';
+      assert.equal(readFileSync(resolve(dir, 'openspec/changes/multiple/tasks.md'), 'utf8'), multipleExpected);
+
+      let operations = (await (await fetch(`${baseUrl(web.port)}/api/operations`)).json()).operations;
+      assert.equal(operations[0].type, 'task');
+      assert.equal(operations[0].status, 'success');
+      assert.equal(operations[1].status, 'success');
+
+      const external = `${multipleExpected}Внешняя правка\n`;
+      writeFileSync(resolve(dir, 'openspec/changes/multiple/tasks.md'), external);
+      const conflict = await postJson(web.port, '/api/tasks', web.authToken, {
+        change: multiple.folder,
+        ref: multiple.taskGroups[0].items[0].ref,
+        done: false,
+        revision: multiple.tasksRevision,
+      });
+      assert.equal(conflict.status, 409);
+      assert.equal(readFileSync(resolve(dir, 'openspec/changes/multiple/tasks.md'), 'utf8'), external);
+      operations = (await (await fetch(`${baseUrl(web.port)}/api/operations`)).json()).operations;
+      assert.equal(operations[0].type, 'task');
+      assert.equal(operations[0].change, 'multiple');
+      assert.equal(operations[0].status, 'conflict');
     } finally {
       await web.close();
     }
