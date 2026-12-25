@@ -79,6 +79,8 @@ test('4.1: GET / отдаёт HTML, GET /api/state отдаёт черновик
       assert.match(htmlSource, /@click\.self="cancelReturnToWork\(\)"/);
       assert.match(htmlSource, /cancelReturnToWork\(\) \{\s*this\.returnSelection = null;\s*this\.returnRef = null;\s*\}/);
       assert.match(htmlSource, /@click="openChange\(c\.id\)"/);
+      assert.match(htmlSource, /@click\.stop="openChange\(c\.id, a\.key\)"/);
+      assert.match(htmlSource, /openChange\(id, tab = 'proposal'\) \{[\s\S]*?this\.navigate\(OpenSpecUiCore\.changeRoute\(id, tab\)\);/);
       assert.match(htmlSource, /:draggable="canReturnToWork\(c\)" @dragstart="startChangeDrag\(\$event, c\)"/);
       assert.match(htmlSource, /@drop="onColumnDrop\(\$event, col\.key\)"/);
       assert.match(htmlSource, /x-show="canReturnToWork\(cur\)"[^>]*@click="beginReturnToWork\(cur\)"/);
