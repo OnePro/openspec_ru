@@ -418,7 +418,7 @@
 
               <div class="flex flex-wrap gap-1">
                 <template x-for="a in c.arts" :key="a.key">
-                  <span class="chip" :class="'chip-' + a.state" :data-tip="a.tip" :title="a.label">
+                  <span class="chip" :class="'chip-' + a.state" :data-tip="a.tip" :title="a.label" @click.stop="openChange(c.id, a.key)">
                     <span x-show="a.state !== 'ready'" x-html="icon(a.state === 'complete' ? 'check' : 'lock')"></span>
                     <span class="chip-label" x-text="a.label"></span>
                     <span x-show="a.state === 'ready'" class="next">след.</span>
@@ -1937,10 +1937,10 @@
       goRequirement(number) {
         if (this.spec) this.navigate(OpenSpecUiCore.specRoute(this.spec.cap, `R${number}`));
       },
-      openChange(id) {
+      openChange(id, tab = 'proposal') {
         this.lastFocus = document.activeElement;
         this.specFile = 0;
-        this.navigate(OpenSpecUiCore.changeRoute(id));
+        this.navigate(OpenSpecUiCore.changeRoute(id, tab));
         this.$nextTick(() => this.$refs.dialog?.querySelector('button')?.focus());
       },
       close() {
