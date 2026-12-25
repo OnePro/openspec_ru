@@ -21,6 +21,7 @@
 | [secure-by-design](https://github.com/imsatinath/openspec-secure-by-design/tree/main/secure-by-design) | Расширяет стандартный процесс моделированием угроз, планированием безопасности и проверкой уязвимостей с учётом риска каждого изменения. |
 | [code-migration](https://github.com/ryukirin/openspec-code-migration/tree/main/skills/migration-setup/schema/code-migration) | Помогает перенести унаследованные системы на новый язык или стек с сохранением текущего поведения. |
 | [specwright](https://github.com/sh1ny/specwright/tree/main/schemas/specwright) | Подстраивает глубину дизайна и ревью под сложность изменения и сопоставляет тесты с требованиями. |
+| [ks-gated](https://github.com/MiLoe255/ks-kompass/tree/main/schemas/ks-gated) | Требует классифицировать каждое изменение по критичности и уровню делегирования ИИ до постановки задач, а перед реализацией — получить подтверждение человека через агента. |
 
 ## Проекты сообщества
 

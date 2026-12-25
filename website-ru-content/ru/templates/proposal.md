@@ -3,7 +3,7 @@
 > Шаблон артефакта proposal.md схемы spec-driven: обоснование изменения.
 
 > [!NOTE]
-> Шаблон из русского перевода openspec_ru (схема `spec-driven`, OpenSpec 2.4.1), не апстрим. Установка русских шаблонов: [Установка openspec-ru](/docs/ru/install).
+> Шаблон из русского перевода openspec_ru (схема `spec-driven`, OpenSpec 2.4.2), не апстрим. Установка русских шаблонов: [Установка openspec-ru](/docs/ru/install).
 
 ## Шаблон
 

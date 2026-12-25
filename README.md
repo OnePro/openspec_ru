@@ -14,7 +14,7 @@
 
 <br/>
 
-<a href="https://github.com/Fission-AI/OpenSpec/releases/tag/v2.4.1"><img src="https://img.shields.io/badge/OpenSpec-2.4.1-4F46E5?style=flat-square" alt="OpenSpec 2.4.1"></a> <img src="https://img.shields.io/badge/Node.js-22.20%2B-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js 22.20+"> <img src="https://img.shields.io/badge/platform-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-64748B?style=flat-square" alt="Windows, macOS и Linux"> <img src="https://img.shields.io/badge/UI-local%20%C2%B7%20offline-059669?style=flat-square" alt="Локальная автономная панель">
+<a href="https://github.com/Fission-AI/OpenSpec/releases/tag/v2.4.2"><img src="https://img.shields.io/badge/OpenSpec-2.4.2-4F46E5?style=flat-square" alt="OpenSpec 2.4.2"></a> <img src="https://img.shields.io/badge/Node.js-22.20%2B-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js 22.20+"> <img src="https://img.shields.io/badge/platform-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-64748B?style=flat-square" alt="Windows, macOS и Linux"> <img src="https://img.shields.io/badge/UI-local%20%C2%B7%20offline-059669?style=flat-square" alt="Локальная автономная панель">
 
 <br/><br/>
 
@@ -33,7 +33,7 @@
 npm install -g @fission-ai/openspec@2.4
 
 # 2. Инициализируйте проект и примените русский перевод
-npx --yes github:OnePro/openspec_ru#v2.4.1 init
+npx --yes github:OnePro/openspec_ru#v2.4.2 init
 
 # 3. Откройте локальную панель
 openspec-ru start web
@@ -49,7 +49,7 @@ openspec-ru start web
 Примените русские навыки и схемы к существующему проекту:
 
 ```sh
-npx --yes github:OnePro/openspec_ru#v2.4.1 apply
+npx --yes github:OnePro/openspec_ru#v2.4.2 apply
 # или
 openspec-ru apply
 ```
@@ -69,10 +69,10 @@ openspec-ru apply --scope project
 
 ```sh
 # Установка навыков для конкретного инструмента
-npx --yes github:OnePro/openspec_ru#v2.4.1 init --tools claude
+npx --yes github:OnePro/openspec_ru#v2.4.2 init --tools claude
 
 # Хранить навыки в репозитории вместо глобальной установки
-npx --yes github:OnePro/openspec_ru#v2.4.1 init --scope project --tools claude
+npx --yes github:OnePro/openspec_ru#v2.4.2 init --scope project --tools claude
 
 # Обновить CLI-навыки, схемы и русский бандл
 openspec-ru update
@@ -189,7 +189,7 @@ OpenSpec сохраняет историю решений в репозитор�
 <details>
 <summary><strong>Поддерживаемые AI-инструменты</strong></summary>
 
-Поддерживаются официальные инструменты OpenSpec 2.4.1; реестр автоматически извлекается из апстрима в `dist-ru/bundle-meta.json`.
+Поддерживаются официальные инструменты OpenSpec 2.4.2; реестр автоматически извлекается из апстрима в `dist-ru/bundle-meta.json`.
 
 - **Глобальный режим:** `~/.agents/skills/` и глобальные каталоги инструментов — `~/.claude/skills/`, `~/.cursor/skills/`, `~/.copilot/skills/`, `~/.gemini/skills/` и другие.
 - **Проектный режим:** общий каталог `.agents/skills/` и относительные симлинки или копии в `.claude/skills/`, `.cursor/skills/`, `.github/skills/`, `.gemini/skills/`, `.pi/skills/`, `.opencode/skills/`, `.kiro/skills/` и других каталогах.
@@ -205,8 +205,8 @@ OpenSpec сохраняет историю решений в репозитор�
 | Параметр | Значение |
 | --- | --- |
 | Репозиторий | [`Fission-AI/OpenSpec`](https://github.com/Fission-AI/OpenSpec) |
-| Тег | `v2.4.1` |
-| Commit | `288182470c89874d098609396b98ce129ff4d4ab` |
+| Тег | `v2.4.2` |
+| Commit | `4f28a56a994ddbcdd647c1639036ab8c8b6d62a6` |
 | Проверка | Ежедневный drift-check в GitHub Actions |
 
 Обновление привязки — осознанное действие: изменить `upstream.json`, выполнить `npm run drift:check`, затем перевести изменённые файлы по отчёту.

@@ -41,7 +41,7 @@ const BODY = [
 ].join('\n');
 
 /** Полный текст SKILL.md для openspec-ui. */
-export function renderUiSkill(version = '2.4.1') {
+export function renderUiSkill(version = '2.4.2') {
   return [
     '---',
     `name: ${UI_SKILL_DIR}`,
@@ -60,12 +60,12 @@ export function renderUiSkill(version = '2.4.1') {
 }
 
 /** UI-файлы относительно корня dist-ru/: только skills/openspec-ui/SKILL.md. */
-export function buildUiArtifacts(version = '2.4.1') {
+export function buildUiArtifacts(version = '2.4.2') {
   return [{ path: `skills/${UI_SKILL_DIR}/SKILL.md`, content: renderUiSkill(version) }];
 }
 
 /** Записывает UI-артефакты в каталог бандла (dist-ru/). Возвращает относительные пути. */
-export function writeUiArtifacts(distDir, version = '2.4.1') {
+export function writeUiArtifacts(distDir, version = '2.4.2') {
   const written = [];
   for (const file of buildUiArtifacts(version)) {
     const dest = resolve(distDir, file.path);

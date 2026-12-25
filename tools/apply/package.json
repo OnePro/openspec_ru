@@ -1,6 +1,6 @@
 {
   "name": "openspec-ru",
-  "version": "2.4.1",
+  "version": "2.4.2",
   "description": "Патчер русскоязычных AI-артефактов OpenSpec v2 (глобальные и проектные скиллы, схемы, веб-панель)",
   "type": "module",
   "main": "./cli.mjs",

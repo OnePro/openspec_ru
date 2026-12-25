@@ -31,7 +31,7 @@ import { startDetachedWebServer, startWebServer, stopWebServer } from '../web/se
 const WEB_COMMANDS = new Set(['start', 'stop', 'ui']);
 
 export function formatHelp(meta) {
-  const tag = meta?.upstream?.tag ?? 'v2.4.1';
+  const tag = meta?.upstream?.tag ?? 'v2.4.2';
   return [
     `openspec-ru — патчер русскоязычных AI-артефактов OpenSpec v2 (бандл ${tag})`,
     '',

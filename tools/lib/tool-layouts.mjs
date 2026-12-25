@@ -1,4 +1,4 @@
-// Единый источник правды: раскладки основных AI-инструментов (OpenSpec v2.4.1).
+// Единый источник правды: раскладки основных AI-инструментов (OpenSpec v2.4.2).
 // В v2 нет slash-команд: все инструменты читают канонические скиллы
 // (`.agents/skills/` в проекте и глобальные каталоги инструментов).
 // Полный реестр инструментов апстрима build-ru записывает в dist-ru/bundle-meta.json;
@@ -10,7 +10,7 @@ export const SKILL_FILE = 'SKILL.md';
 export const SHARED_SKILLS_DIR = '.agents/skills';
 export const GLOBAL_SHARED_SKILLS_DIR = '~/.agents/skills';
 
-/** Основные инструменты (значения совпадают с installerAgent апстрима v2.4.1). */
+/** Основные инструменты (значения совпадают с installerAgent апстрима v2.4.2). */
 export const TOOL_LAYOUTS = Object.freeze([
   { id: 'claude', name: 'Claude Code', projectSkillsDir: '.claude/skills', globalSkillsDir: '~/.claude/skills', universal: false },
   { id: 'cursor', name: 'Cursor', projectSkillsDir: SHARED_SKILLS_DIR, globalSkillsDir: '~/.cursor/skills', universal: true },
