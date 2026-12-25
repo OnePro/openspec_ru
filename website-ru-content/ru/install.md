@@ -20,7 +20,7 @@ curl -fsSL https://openspec.dev/cli/install.sh | sh
 cd ~/projects/my-project
 
 # 3. Установите openspec-ru: выполнит openspec init сам и накатит русские артефакты
-npx --yes github:OnePro/openspec_ru#v2.4.1 init
+npx --yes github:OnePro/openspec_ru#v2.4.2 init
 ```
 
 После выполнения проверьте результат (шаг 3 ниже). Пояснения к каждому шагу и разбор ошибок — далее.
@@ -58,9 +58,9 @@ irm https://openspec.dev/cli/install.ps1 | iex
 Чтобы установщик взял именно версию 2.4.x (к которой привязан перевод), задайте переменную до выполнения команды:
 
 ```bash
-export OPENSPEC_VERSION=v2.4.1   # macOS/Linux
+export OPENSPEC_VERSION=v2.4.2   # macOS/Linux
 # Windows PowerShell:
-# $env:OPENSPEC_VERSION = "v2.4.1"
+# $env:OPENSPEC_VERSION = "v2.4.2"
 ```
 
 **Проверка:**
@@ -76,7 +76,7 @@ openspec --version
 В корне проекта (там, где `.git`):
 
 ```bash
-npx --yes github:OnePro/openspec_ru#v2.4.1 init
+npx --yes github:OnePro/openspec_ru#v2.4.2 init
 ```
 
 Команда выполнит штатный `openspec init` сама: выберите в меню ИИ-инструменты проекта (или передайте сразу, например `--tools claude`). Затем патчер накатит русские skills (роутер `/openspec` и `/openspec-*`) и установит команду `openspec-ru` в ваш PATH.
@@ -84,7 +84,7 @@ npx --yes github:OnePro/openspec_ru#v2.4.1 init
 Неинтерактивный вариант для CI или скриптов:
 
 ```bash
-npx --yes github:OnePro/openspec_ru#v2.4.1 init --tools claude
+npx --yes github:OnePro/openspec_ru#v2.4.2 init --tools claude
 ```
 
 ## Шаг 3. Проверьте результат
@@ -92,7 +92,7 @@ npx --yes github:OnePro/openspec_ru#v2.4.1 init --tools claude
 1. В корне проекта появился `openspec/` с русским конфигом — откройте `openspec/config.yaml`, там должно быть `Language: Russian`.
 2. В каталоге скиллов появились русские `SKILL.md` (включая роутер `openspec/SKILL.md` и `openspec/references/*.md`): например, в `~/.agents/skills/` (глобальный режим по умолчанию) или в `.agents/skills/` и симлинках инструментов вроде `.claude/skills/` (проектный режим `--scope project`).
 
-Если skills появились не у всех выбранных инструментов — выполните `npx --yes github:OnePro/openspec_ru#v2.4.1 apply`.
+Если skills появились не у всех выбранных инструментов — выполните `npx --yes github:OnePro/openspec_ru#v2.4.2 apply`.
 
 ## Глобальные и проектные skills (OpenSpec 2.x)
 
@@ -110,7 +110,7 @@ openspec-ru apply --scope all       # и глобально, и в проект
 ## Обновление
 
 ```bash
-npx --yes github:OnePro/openspec_ru#v2.4.1 update
+npx --yes github:OnePro/openspec_ru#v2.4.2 update
 ```
 
 Команда обновляет установленные скиллы через штатный `openspec update` и накатывает свежий русский бандл (сам CLI `@fission-ai/openspec` обновляется отдельно через установщик или `npm`). Требует OpenSpec 2.4.x.

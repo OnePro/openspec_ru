@@ -1,14 +1,14 @@
 {
   "upstream": {
     "repo": "Fission-AI/OpenSpec",
-    "tag": "v2.4.1",
-    "commit": "288182470c89874d098609396b98ce129ff4d4ab"
+    "tag": "v2.4.2",
+    "commit": "4f28a56a994ddbcdd647c1639036ab8c8b6d62a6"
   },
   "entries": [
     {
       "en": "docs-lab/community/index.md",
       "ru": "ru/docs-lab/community/index.md",
-      "base_blob_sha": "5c93ad9f1e47c963d48dbf4d6b4c71b9d30744ed",
+      "base_blob_sha": "2d42bc81894ced6bc6101c8a0a5c73a2d5c34400",
       "status": "reviewed",
       "area": "docs-lab"
     },
@@ -449,7 +449,7 @@
     {
       "en": "src/core/templates/workflows/explore.ts",
       "ru": "ru/src/core/templates/workflows/explore.ts",
-      "base_blob_sha": "41df0224d86e243cc5be66f3db254d265bc2d2de",
+      "base_blob_sha": "c8839dd79134c81f426a58869ac7458d87a45ee8",
       "status": "reviewed",
       "area": "templates"
     },

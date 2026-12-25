@@ -108,7 +108,7 @@ function capture() {
 }
 
 /** Поддельный `openspec` в изолированном PATH: --version → version, остальные вызовы пишутся в лог. */
-function makeFakeOpenspec(root, version = '2.4.1') {
+function makeFakeOpenspec(root, version = '2.4.2') {
   const binDir = join(root, 'bin');
   const log = join(root, 'openspec.log');
   mkdirSync(binDir, { recursive: true });
@@ -201,7 +201,7 @@ test('scope project: симлинки дедуплицируются и сохр
 
     const res = applyRuPatch(project, { ...OPTS, scope: 'project', homeDir: home });
     assert.equal(res.ok, true, res.report);
-    assert.equal(res.skills.updated.length, 1);
+    assert.equal(res.skills.updated.length, 3);
     assert.equal(res.skills.updated[0].path, realpathSync(join(shared, 'openspec-explore/SKILL.md')));
     assert.match(read(join(shared, 'openspec-explore/SKILL.md')), CYRILLIC);
 
@@ -395,7 +395,7 @@ test('inspectSkillEdits: чистые EN, чистые RU и ручная пра
     const args = { targetDir: project, scope: 'global', bundleDir, homeDir: home };
 
     const en = inspectSkillEdits(args);
-    assert.deepEqual(en, { clean: true, modifiedFiles: [], checkedCount: 5 });
+    assert.deepEqual(en, { clean: true, modifiedFiles: [], checkedCount: 7 });
 
     const res = applyRuPatch(project, { ...OPTS, scope: 'global', bundleDir, homeDir: home });
     assert.equal(res.ok, true, res.report);
@@ -449,8 +449,8 @@ test('inspectSkillEdits: EN-проекция Eve и отпечаток выпу�
   assert.ok(META.fingerprints.released.length > 0);
 });
 
-test('major mismatch: CLI 1.16.0 против бандла 2.4.1 блокирует; с allowVersionMismatch — предупреждение', () => {
-  assert.equal(majorVersion('v2.4.1'), 2);
+test('major mismatch: CLI 1.16.0 против бандла 2.4.2 блокирует; с allowVersionMismatch — предупреждение', () => {
+  assert.equal(majorVersion('v2.4.2'), 2);
   withSandbox(({ home, project }) => {
     const skill = join(home, '.agents/skills/openspec-explore/SKILL.md');
     installEnSkill(join(home, '.agents/skills'), 'openspec-explore');
@@ -459,7 +459,7 @@ test('major mismatch: CLI 1.16.0 против бандла 2.4.1 блокиру�
     assert.equal(blocked.ok, false);
     assert.equal(blocked.exitCode, 1);
     assert.match(blocked.report, /1\.16\.0/);
-    assert.match(blocked.report, /2\.4\.1/);
+    assert.match(blocked.report, /2\.4\.2/);
     assert.match(blocked.report, /v1\.16\.0/);
     assert.match(blocked.report, /--allow-version-mismatch/);
     assert.match(read(skill), /^English /m);
@@ -775,7 +775,7 @@ test('CLI: --home с ~ раскрывается и передаётся в HOME/
     const binDir = join(root, 'bin');
     mkdirSync(binDir, { recursive: true });
     const fake = join(binDir, 'openspec');
-    writeFileSync(fake, '#!/bin/sh\nif [ "$1" = "--version" ]; then echo 2.4.1; exit 0; fi\necho "$HOME|$USERPROFILE" >> "$OPENSPEC_LOG"\nexit 0\n', 'utf8');
+    writeFileSync(fake, '#!/bin/sh\nif [ "$1" = "--version" ]; then echo 2.4.2; exit 0; fi\necho "$HOME|$USERPROFILE" >> "$OPENSPEC_LOG"\nexit 0\n', 'utf8');
     chmodSync(fake, 0o755);
     const log = join(root, 'env.log');
     const env = { PATH: `${binDir}${delimiter}${process.env.PATH}`, OPENSPEC_LOG: log };

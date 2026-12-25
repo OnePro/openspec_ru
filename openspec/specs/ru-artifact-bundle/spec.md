@@ -11,7 +11,7 @@
 
 #### Scenario: Манифест покрывает schemas и templates v2
 
-- **WHEN** выполнен повторный seed манифеста на теге `v2.4.1`
+- **WHEN** выполнен повторный seed манифеста на теге `v2.4.2`
 - **THEN** зоны `schemas` и `templates` содержат все актуальные файлы апстрима, включая `router.ts`, `project-config.ts`, `create-checkpoint.ts` и `spec-driven/schema.yaml`
 
 #### Scenario: Все templates и schemas переведены и валидны

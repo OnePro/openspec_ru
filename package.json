@@ -1,6 +1,6 @@
 {
   "name": "openspec-ru",
-  "version": "2.4.1",
+  "version": "2.4.2",
   "description": "Русскоязычный перевод OpenSpec (Fission-AI/OpenSpec) с трекингом дрейфа апстрима",
   "type": "module",
   "bin": {
